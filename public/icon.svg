@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ОТРЫВ">
+  <rect width="64" height="64" rx="14" fill="#b9ef62"/>
+  <!-- broken ring: the zone you break out of -->
+  <path d="M43.76 33.22 A16 16 0 1 1 30.78 20.24" fill="none" stroke="#12190e" stroke-width="7"/>
+  <!-- arrow bursting through the gap -->
+  <path d="M23 41 L46 18" stroke="#12190e" stroke-width="7"/>
+  <path d="M58 6 L54.5 28 L36 9.5 Z" fill="#12190e"/>
+  <!-- speed slashes -->
+  <path d="M9 58 L17 50 M16 60 L21 55" stroke="#12190e" stroke-width="4" stroke-linecap="round"/>
+</svg>
