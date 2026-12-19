@@ -4,7 +4,10 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {command} from '../server/rooms.mjs';
 import {adapter} from '../server/adapter.mjs';
-const schema=readFileSync(new URL('../netlify/database/migrations/20261219090000_rooms.sql',import.meta.url),'utf8');
+const migration=name=>readFileSync(new URL('../netlify/database/migrations/'+name,import.meta.url),'utf8');
+// SQLite cannot alter CHECK constraints: widen the original one and skip constraint statements of later migrations.
+const schema=migration('20261219090000_rooms.sql').replace('CHECK(duration IN (15,30,45,60))','CHECK(duration IN (5,15,30,45,60))')
+ +'\n'+migration('20261219120000_test_mode.sql').split('\n').filter(l=>!/CONSTRAINT/.test(l)).join('\n');
 // A SQLite fixture verifies the migrated game protocol and query bindings.
 // It does not substitute for a live Netlify/Postgres and concurrency test.
 function fixture(){
@@ -67,4 +70,23 @@ test('room capacity is 20 and guest cannot start',async()=>{
  await call('join',{body:{code:r.code,confirm:true,geoConsent:true,presence:proof},status:409});
  assert.equal((await call('state',{code:r.code})).players.length,20);
  db.close();
+});
+test('Test mode: 5-minute round for two players without the zone check',async()=>{
+ const {db,call}=fixture();
+ await call('create',{body:{...create,duration:5},status:400});
+ const r=await call('create',{body:{...create,duration:5,test:true}});
+ const post=(action,body={},token='',status=200)=>call(action,{body:{code:r.code,...body},token,status});
+ const far={distance:5000,accuracy:80,age:0,east:3000,north:4000};
+ const guest=(await post('join',{confirm:true,geoConsent:true,presence:far})).token;
+ await post('join',{confirm:true,geoConsent:true,presence:{...far,age:60000}},'',403);
+ for(const t of [r.token,guest])await post('ready',{ready:true,geoConsent:true,presence:far},t);
+ const started=await post('start',{geoConsent:true,presence:far},r.token);
+ assert.equal(started.room.phase,'playing');assert.equal(started.room.test,true);assert.equal(started.room.duration,5);
+ assert.deepEqual(started.players.map(p=>p.team).sort(),['Казаки','Разбойники']);
+ const key=(await post('position-enable',{geoConsent:true},guest)).liveKey;
+ await post('position',{geoConsent:true,liveKey:key,presence:far},guest);
+ await post('position',{geoConsent:true,liveKey:key,presence:{...far,east:1,north:1}},guest,403);
+ const normal=await call('create',{body:create});
+ assert.equal((await call('state',{code:normal.code})).room.test,false);
+ await call('join',{body:{code:normal.code,confirm:true,geoConsent:true,presence:far},status:403});
 });
