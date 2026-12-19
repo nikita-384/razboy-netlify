@@ -11,6 +11,7 @@ export async function cleanup(client) {
       await client.query("UPDATE members SET pos_east=NULL,pos_north=NULL,pos_at=0,position_status='waiting' WHERE room=ANY($1::text[]) AND pos_at>0 AND pos_at<=$2",[codes,n-20000]);
       await client.query('DELETE FROM rooms WHERE code=ANY($1::text[]) AND expires<=$2',[codes,n]);
     }
+    await client.query('DELETE FROM voice WHERE at<$1',[n-120000]);
     await client.query('COMMIT');
   } catch(e) {await client.query('ROLLBACK').catch(()=>{});throw new Error('OTRYV cleanup failed')}
 }

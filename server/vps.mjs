@@ -15,17 +15,17 @@ import {cleanup} from './cleanup.mjs';
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PUBLIC = path.join(ROOT, 'public');
 const MIGRATIONS = path.join(ROOT, 'netlify', 'database', 'migrations');
-const ACTIONS = new Set(['health','state','create','join','ready','remove-absent','start','position-enable','position-stop','position','catch','leave']);
-const MAX_BODY = 8192;
+const ACTIONS = new Set(['health','state','create','join','ready','remove-absent','start','position-enable','position-stop','position','catch','voice','leave']);
+const MAX_BODY = 8192, MAX_VOICE_BODY = 420000;
 const CLEANUP_EVERY = 5 * 60 * 1000;
 
 // Same security headers as netlify.toml.
 const SECURITY = {
-  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
+  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(self)',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.json':'application/json'};
 
@@ -56,7 +56,7 @@ export async function migrate() {
 async function api(req, res, action) {
   if (req.method === 'POST') {
     let size = 0; const chunks = [];
-    for await (const c of req) { size += c.length; if (size > MAX_BODY) return send(res, 413, {'Content-Type':'application/json; charset=utf-8'}, JSON.stringify({error:'Запрос слишком большой.'})); chunks.push(c); }
+    for await (const c of req) { size += c.length; if (size > (action === 'voice' ? MAX_VOICE_BODY : MAX_BODY)) return send(res, 413, {'Content-Type':'application/json; charset=utf-8'}, JSON.stringify({error:'Запрос слишком большой.'})); chunks.push(c); }
     req.body = Buffer.concat(chunks);
   }
   const headers = new Headers();

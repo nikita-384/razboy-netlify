@@ -8,7 +8,7 @@ const migration=name=>readFileSync(new URL('../netlify/database/migrations/'+nam
 // SQLite cannot alter CHECK constraints: widen the original one and skip constraint statements of later migrations.
 const schema=migration('20261219090000_rooms.sql').replace('CHECK(duration IN (15,30,45,60))','CHECK(duration IN (5,15,30,45,60))')
  +'\n'+migration('20261219120000_test_mode.sql').split('\n').filter(l=>!/CONSTRAINT/.test(l)).join('\n')
- +'\n'+migration('20261219150000_capture.sql')+'\n'+migration('20261219180000_catch_code.sql');
+ +'\n'+migration('20261219150000_capture.sql')+'\n'+migration('20261219180000_catch_code.sql')+'\n'+migration('20261219210000_voice.sql');
 // A SQLite fixture verifies the migrated game protocol and query bindings.
 // It does not substitute for a live Netlify/Postgres and concurrency test.
 function fixture(){
@@ -145,4 +145,48 @@ test('Capture: robbers win when the timer runs out',async()=>{
  db.prepare('UPDATE rooms SET started=started-400000').run();
  const end=await call('state',{code:r.code});
  assert.equal(end.room.phase,'ended');assert.equal(end.room.winner,'Разбойники');
+});
+test('Team radio: clips reach only the sender\'s own team, are validated and vanish when the round ends',async()=>{
+ const {db,call}=fixture();
+ const r=await call('create',{body:create});
+ const post=(action,body={},token='',status=200)=>call(action,{body:{code:r.code,...body},token,status});
+ const tokens=[r.token];
+ for(let i=0;i<4;i++)tokens.push((await post('join',{confirm:true,geoConsent:true,presence:proof})).token);
+ const clip={audio:'GkXfo0AgQoaBAUL3gQFC8oEEQvOBCEKC',mime:'audio/webm;codecs=opus',ms:1200};
+ await post('voice',clip,tokens[1],409);
+ for(const t of tokens)await post('ready',{ready:true,geoConsent:true,presence:proof},t);
+ await post('start',{geoConsent:true,presence:proof},r.token);
+ const team={};for(const t of tokens)team[t]=(await call('state',{code:r.code,token:t})).me.team;
+ const cossack=tokens.find(t=>team[t]==='Казаки');const robbers=tokens.filter(t=>team[t]==='Разбойники');
+ const listen=async(t,after)=>(await call('voice',{code:r.code+(after===undefined?'':'&after='+after),token:t})).messages;
+ const start=Date.now()-1;
+ // A robber talks: the other robbers hear it, the cossack and the sender do not.
+ await post('voice',clip,robbers[0]);
+ for(const t of robbers.slice(1)){const m=await listen(t,start);assert.equal(m.length,1);assert.equal(m[0].audio,clip.audio);assert.equal(m[0].mime,'audio/webm')}
+ assert.equal((await listen(cossack,start)).length,0);assert.equal((await listen(robbers[0],start)).length,0);
+ // The cossack talks: no robber hears it.
+ await post('voice',clip,cossack);
+ for(const t of robbers.slice(1))assert.equal((await listen(t,start)).length,1);assert.equal((await listen(robbers[0],start)).length,0);
+ // Too fast, bad format, bad data, too long or too short.
+ await post('voice',clip,robbers[0],429);
+ db.prepare('UPDATE voice SET at=at-5000').run();
+ await post('voice',{...clip,mime:'text/html'},robbers[0],415);
+ await post('voice',{...clip,audio:'<script>'},robbers[0],413);
+ await post('voice',{...clip,audio:'A'.repeat(400004)},robbers[0],413);
+ await post('voice',{...clip,ms:100},robbers[0],400);
+ await post('voice',{...clip,ms:60000},robbers[0],400);
+ // Outsiders cannot listen.
+ await call('voice',{code:r.code,token:'f'.repeat(32),status:403});
+ // A caught robber switches to the cossack channel.
+ const codeOf=async t=>(await call('state',{code:r.code,token:t})).me.catchCode;
+ await post('catch',{catchCode:await codeOf(robbers[0])},cossack);
+ const t2=Date.now()-1;await post('voice',clip,cossack);
+ assert.equal((await listen(robbers[0],t2)).length,1);
+ for(const t of robbers.slice(1))assert.equal((await listen(t,t2)).length,0);
+ // Round over: radio is closed and every clip is deleted.
+ db.prepare('UPDATE rooms SET started=started-1000000').run();
+ await call('state',{code:r.code,token:cossack});
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM voice').get().n,0);
+ await post('voice',clip,cossack,409);
+ assert.deepEqual(await listen(cossack),[]);
 });
