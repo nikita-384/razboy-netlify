@@ -25,3 +25,16 @@ img.brand-mark{display:block;width:34px;height:34px;background:none;border-radiu
 .test-check b{color:#f2c94c}
 .test-badge{display:inline-block;margin-top:6px;font-family:"Dela Gothic One",Inter,system-ui,sans-serif;font-size:13px;letter-spacing:.08em;color:#12190e;background:#f2c94c;border-radius:6px;padding:3px 9px;transform:skew(-8deg)}
 .test-badge[hidden]{display:none}
+/* capture */
+.catch-btn{margin-left:8px;background:#45a3ff;color:#06121f;border:0;font-weight:900;white-space:nowrap}
+.catch-btn:disabled{opacity:.55}
+.catch-prompt{border:2px solid #ff7166;background:rgba(255,113,102,.12);border-radius:14px;padding:14px;margin:12px 0;animation:catchPulse 1.2s ease-in-out infinite alternate}
+.catch-prompt[hidden],.winner-banner[hidden]{display:none}
+.catch-prompt strong{font-family:"Dela Gothic One",Inter,system-ui,sans-serif;font-weight:400;font-size:20px;color:#ff7166;text-transform:uppercase}
+.catch-prompt p{margin:6px 0 12px}
+.catch-actions{display:flex;gap:8px}.catch-actions button{flex:1}
+@keyframes catchPulse{from{box-shadow:0 0 0 0 rgba(255,113,102,.0)}to{box-shadow:0 0 0 6px rgba(255,113,102,.25)}}
+.winner-banner{display:flex;flex-direction:column;gap:4px;border-radius:14px;padding:16px;margin:12px 0;color:#0b110b}
+.winner-banner.cossack{background:#45a3ff}.winner-banner.robber{background:#ff7166}
+.winner-banner strong{font-family:"Dela Gothic One",Inter,system-ui,sans-serif;font-weight:400;font-size:24px;text-transform:uppercase;transform:skew(-6deg)}
+@media (prefers-reduced-motion:reduce){.catch-prompt{animation:none}}
