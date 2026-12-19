@@ -1,4 +1,4 @@
-# РАЗБОЙ — Netlify
+# ОТРЫВ — Netlify
 Веб-пилот для мобильных браузеров. Интерфейс и GPS-протокол перенесены из версии v3. Netlify Functions + Netlify Database (Postgres), HTTPS, без ChatGPT в рантайме. Карты OpenStreetMap.
 
 ## Публикация
