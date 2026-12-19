@@ -20,6 +20,14 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q ca-certificates curl git xz-utils postgresql caddy ufw unattended-upgrades
 
+echo "== Подкачка (для серверов с 1 ГБ памяти)"
+mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+if [[ $mem_mb -lt 1800 ]] && ! swapon --show | grep -q .; then
+  fallocate -l 1G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=1024
+  chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
 echo "== Node.js $NODE_MAJOR"
 if ! command -v node >/dev/null || [[ "$(node -p 'process.versions.node.split(".")[0]')" != "$NODE_MAJOR" ]]; then
   base="https://nodejs.org/dist/latest-v${NODE_MAJOR}.x"
