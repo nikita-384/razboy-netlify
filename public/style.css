@@ -26,15 +26,18 @@ img.brand-mark{display:block;width:34px;height:34px;background:none;border-radiu
 .test-badge{display:inline-block;margin-top:6px;font-family:"Dela Gothic One",Inter,system-ui,sans-serif;font-size:13px;letter-spacing:.08em;color:#12190e;background:#f2c94c;border-radius:6px;padding:3px 9px;transform:skew(-8deg)}
 .test-badge[hidden]{display:none}
 /* capture */
-.catch-btn{margin-left:8px;background:#45a3ff;color:#06121f;border:0;font-weight:900;white-space:nowrap}
-.catch-btn:disabled{opacity:.55}
-.catch-prompt{border:2px solid #ff7166;background:rgba(255,113,102,.12);border-radius:14px;padding:14px;margin:12px 0;animation:catchPulse 1.2s ease-in-out infinite alternate}
-.catch-prompt[hidden],.winner-banner[hidden]{display:none}
-.catch-prompt strong{font-family:"Dela Gothic One",Inter,system-ui,sans-serif;font-weight:400;font-size:20px;color:#ff7166;text-transform:uppercase}
-.catch-prompt p{margin:6px 0 12px}
-.catch-actions{display:flex;gap:8px}.catch-actions button{flex:1}
-@keyframes catchPulse{from{box-shadow:0 0 0 0 rgba(255,113,102,.0)}to{box-shadow:0 0 0 6px rgba(255,113,102,.25)}}
+.code-panel,.catch-panel{border-radius:14px;padding:14px;margin:12px 0;display:flex;flex-direction:column;gap:6px}
+.code-panel[hidden],.catch-panel[hidden],.winner-banner[hidden]{display:none}
+.code-panel{border:2px solid #ff7166;background:rgba(255,113,102,.1);text-align:center;align-items:center}
+.catch-panel{border:2px solid #45a3ff;background:rgba(69,163,255,.1)}
+.code-label{font-family:"Dela Gothic One",Inter,system-ui,sans-serif;font-size:14px;text-transform:uppercase;letter-spacing:.06em}
+.code-panel .code-label{color:#ff7166}.catch-panel .code-label{color:#45a3ff}
+.code-value{font-family:"Dela Gothic One",Inter,system-ui,sans-serif;font-weight:400;font-size:64px;line-height:1;letter-spacing:.12em;color:#fff;font-variant-numeric:tabular-nums}
+.code-bar{width:100%;height:6px;border-radius:3px;background:#2a3a2e;overflow:hidden}.code-bar i{display:block;height:100%;background:#ff7166;transition:width 1s linear}
+.code-panel small{color:var(--muted)}.code-panel p,.catch-panel p{margin:0;font-size:13px;color:var(--muted)}
+.catch-row{display:flex;gap:8px}
+.catch-row input{flex:1;min-width:0;font-family:"Dela Gothic One",Inter,system-ui,sans-serif;font-size:30px;letter-spacing:.3em;text-align:center;padding:8px;border-radius:10px;border:1px solid var(--line);background:#0e1512;color:#fff}
+.catch-row button{flex:none}
 .winner-banner{display:flex;flex-direction:column;gap:4px;border-radius:14px;padding:16px;margin:12px 0;color:#0b110b}
 .winner-banner.cossack{background:#45a3ff}.winner-banner.robber{background:#ff7166}
 .winner-banner strong{font-family:"Dela Gothic One",Inter,system-ui,sans-serif;font-weight:400;font-size:24px;text-transform:uppercase;transform:skew(-6deg)}
-@media (prefers-reduced-motion:reduce){.catch-prompt{animation:none}}

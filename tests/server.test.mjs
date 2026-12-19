@@ -8,7 +8,7 @@ const migration=name=>readFileSync(new URL('../netlify/database/migrations/'+nam
 // SQLite cannot alter CHECK constraints: widen the original one and skip constraint statements of later migrations.
 const schema=migration('20261219090000_rooms.sql').replace('CHECK(duration IN (15,30,45,60))','CHECK(duration IN (5,15,30,45,60))')
  +'\n'+migration('20261219120000_test_mode.sql').split('\n').filter(l=>!/CONSTRAINT/.test(l)).join('\n')
- +'\n'+migration('20261219150000_capture.sql');
+ +'\n'+migration('20261219150000_capture.sql')+'\n'+migration('20261219180000_catch_code.sql');
 // A SQLite fixture verifies the migrated game protocol and query bindings.
 // It does not substitute for a live Netlify/Postgres and concurrency test.
 function fixture(){
@@ -92,7 +92,7 @@ test('Test mode: 5-minute round for two players without the zone check',async()=
  await call('join',{body:{code:normal.code,confirm:true,geoConsent:true,presence:far},status:403});
 });
 
-test('Capture: cossack claims, robber confirms, joins cossacks; last robber ends the round',async()=>{
+test('Capture by code: only the robber sees it, wrong codes lock, caught robber joins cossacks, last catch wins',async()=>{
  const {db,call}=fixture();
  const r=await call('create',{body:create});
  const post=(action,body={},token='',status=200)=>call(action,{body:{code:r.code,...body},token,status});
@@ -100,33 +100,40 @@ test('Capture: cossack claims, robber confirms, joins cossacks; last robber ends
  for(let i=0;i<4;i++)tokens.push((await post('join',{confirm:true,geoConsent:true,presence:proof})).token);
  for(const t of tokens)await post('ready',{ready:true,geoConsent:true,presence:proof},t);
  const s=await post('start',{geoConsent:true,presence:proof},r.token);
- const teamOf={};for(const t of tokens){const st=await call('state',{code:r.code,token:t});teamOf[t]={team:st.me.team,pid:st.me.pid}}
- const cossack=tokens.find(t=>teamOf[t].team==='Казаки');const robbers=tokens.filter(t=>teamOf[t].team==='Разбойники');
+ const me={};for(const t of tokens)me[t]=(await call('state',{code:r.code,token:t})).me;
+ const cossack=tokens.find(t=>me[t].team==='Казаки');const robbers=tokens.filter(t=>me[t].team==='Разбойники');
  assert.equal(robbers.length,4);assert.equal(s.room.winner,null);
- const live=async(t,east)=>{const k=(await post('position-enable',{geoConsent:true},t)).liveKey;await post('position',{geoConsent:true,liveKey:k,presence:{distance:Math.abs(east),accuracy:5,age:0,east,north:0}},t)};
- // Robber cannot catch, GPS required, distance enforced.
- await post('catch',{target:teamOf[cossack].pid},robbers[0],403);
- await post('catch',{target:teamOf[robbers[0]].pid},cossack,409);
- await live(cossack,0);await live(robbers[0],60);
- await post('catch',{target:teamOf[robbers[0]].pid},cossack,409);
- await live(robbers[0],15);
- const claimed=await post('catch',{target:teamOf[robbers[0]].pid},cossack);
- assert.equal(claimed.players.find(p=>p.pid===teamOf[robbers[0]].pid).claimPending,true);
- // Robber sees the claim and can reject it.
- assert.equal((await call('state',{code:r.code,token:robbers[0]})).me.captureBy.length>0,true);
- await post('catch-confirm',{accept:false},robbers[0]);
- assert.equal((await call('state',{code:r.code,token:robbers[0]})).me.captureBy,undefined);
- await post('catch-confirm',{accept:true},robbers[0],409);
- // Claim again and confirm: robber becomes a cossack.
- await post('catch',{target:teamOf[robbers[0]].pid},cossack);
- const after=await post('catch-confirm',{accept:true},robbers[0]);
- assert.equal(after.me.team,'Казаки');assert.equal(after.me.caught,true);assert.equal(after.room.phase,'playing');
- // Remaining robbers: the converted player can catch too. Catch them all.
- for(const rb of robbers.slice(1)){await live(rb,10);await post('catch',{target:teamOf[rb].pid},cossack);await post('catch-confirm',{accept:true},rb)}
+ // Codes: 4 digits, only for the robber themself, never in the player list.
+ for(const t of robbers){assert.match(me[t].catchCode,/^\d{4}$/);assert(me[t].catchCodeTtl>0&&me[t].catchCodeTtl<=20000)}
+ assert.equal(me[cossack].catchCode,undefined);
+ const listed=JSON.stringify(await call('state',{code:r.code,token:cossack}));
+ assert(!/catch_secret|catchCode/.test(listed));
+ const codeOf=async t=>(await call('state',{code:r.code,token:t})).me.catchCode;
+ // Robbers cannot catch; malformed code is rejected without counting.
+ await post('catch',{catchCode:await codeOf(robbers[1])},robbers[0],403);
+ await post('catch',{catchCode:'12a4'},cossack,400);
+ // Wrong codes: two warnings, the third locks.
+ const valid=new Set();for(const t of robbers)valid.add(await codeOf(t));
+ const wrong=[...Array(10000).keys()].map(n=>String(n).padStart(4,'0')).filter(c=>!valid.has(c));
+ await post('catch',{catchCode:wrong[0]},cossack,403);await post('catch',{catchCode:wrong[1]},cossack,403);
+ await post('catch',{catchCode:wrong[2]},cossack,429);
+ assert((await call('state',{code:r.code,token:cossack})).me.catchLockTtl>0);
+ await post('catch',{catchCode:await codeOf(robbers[0])},cossack,429);
+ db.prepare('UPDATE members SET catch_lock=0').run();
+ // Correct code: robber joins the cossacks and loses the code.
+ const after=await post('catch',{catchCode:await codeOf(robbers[0])},cossack);
+ assert.equal(after.room.phase,'playing');
+ const caughtMe=(await call('state',{code:r.code,token:robbers[0]})).me;assert.equal(caughtMe.team,'Казаки');assert.equal(caughtMe.caught,true);assert.equal(caughtMe.catchCode,undefined);
+ // The previous window's code still works (screen seen just before it changed).
+ const prev=await codeOf(robbers[1]);
+ db.prepare('UPDATE rooms SET started=started').run();
+ const realNow=Date.now;Date.now=()=>realNow()+20000;
+ try{await post('catch',{catchCode:prev},robbers[0])}finally{Date.now=realNow}
+ // Catch the rest; the last one ends the round with a cossack win.
+ for(const t of robbers.slice(2))await post('catch',{catchCode:await codeOf(t)},cossack);
  const end=await call('state',{code:r.code,token:cossack});
- assert.equal(end.room.phase,'ended');assert.equal(end.room.winner,'Казаки');
- assert(end.players.every(p=>p.team==='Казаки'));
- await post('catch',{target:teamOf[robbers[1]].pid},cossack,409);
+ assert.equal(end.room.phase,'ended');assert.equal(end.room.winner,'Казаки');assert(end.players.every(p=>p.team==='Казаки'));
+ await post('catch',{catchCode:'0000'},cossack,409);
 });
 test('Capture: robbers win when the timer runs out',async()=>{
  const {db,call}=fixture();

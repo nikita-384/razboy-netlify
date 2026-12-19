@@ -18,4 +18,4 @@ export default async function (request) {
     return Response.json({error:'Временно не удалось обработать запрос. Попробуйте ещё раз.'},{status:503,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   } finally {client?.release()}
 }
-export const config={path:['/api/catch','/api/catch-confirm','/api/health','/api/state','/api/create','/api/join','/api/ready','/api/remove-absent','/api/start','/api/position-enable','/api/position-stop','/api/position','/api/leave']};
+export const config={path:['/api/catch','/api/health','/api/state','/api/create','/api/join','/api/ready','/api/remove-absent','/api/start','/api/position-enable','/api/position-stop','/api/position','/api/leave']};
