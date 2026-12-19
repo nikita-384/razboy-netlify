@@ -1,0 +1,122 @@
+// ОТРЫВ on a VPS: one Node process serves the static client and the game API, backed by PostgreSQL.
+// Run behind Caddy (HTTPS); it listens on 127.0.0.1 only. Configure with environment variables:
+//   DATABASE_URL  postgresql://user:password@127.0.0.1/otryv   (required)
+//   PORT          default 3000
+//   HOST          default 127.0.0.1
+import http from 'node:http';
+import {readFile, readdir, stat} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
+import pg from 'pg';
+import {command} from './rooms.mjs';
+import {adapter} from './adapter.mjs';
+import {cleanup} from './cleanup.mjs';
+
+const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+const PUBLIC = path.join(ROOT, 'public');
+const MIGRATIONS = path.join(ROOT, 'netlify', 'database', 'migrations');
+const ACTIONS = new Set(['health','state','create','join','ready','remove-absent','start','position-enable','position-stop','position','catch','leave']);
+const MAX_BODY = 8192;
+const CLEANUP_EVERY = 5 * 60 * 1000;
+
+// Same security headers as netlify.toml.
+const SECURITY = {
+  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+};
+const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.json':'application/json'};
+
+if (!process.env.DATABASE_URL) { console.error('OTRYV: DATABASE_URL is not set'); process.exit(1); }
+const pool = new pg.Pool({connectionString: process.env.DATABASE_URL, max: 10});
+pool.on('error', () => console.error('OTRYV: idle database connection failed'));
+
+// Apply netlify/database/migrations/*.sql once each, in name order.
+export async function migrate() {
+  const client = await pool.connect();
+  try {
+    await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
+    const done = new Set((await client.query('SELECT name FROM schema_migrations')).rows.map(r => r.name));
+    for (const name of (await readdir(MIGRATIONS)).filter(f => f.endsWith('.sql')).sort()) {
+      if (done.has(name)) continue;
+      const sql = await readFile(path.join(MIGRATIONS, name), 'utf8');
+      await client.query('BEGIN');
+      try {
+        await client.query(sql);
+        await client.query('INSERT INTO schema_migrations(name) VALUES($1)', [name]);
+        await client.query('COMMIT');
+        console.log('OTRYV: migration applied', name);
+      } catch (e) { await client.query('ROLLBACK'); throw new Error(`migration ${name} failed: ${e.message}`); }
+    }
+  } finally { client.release(); }
+}
+
+async function api(req, res, action) {
+  if (req.method === 'POST') {
+    let size = 0; const chunks = [];
+    for await (const c of req) { size += c.length; if (size > MAX_BODY) return send(res, 413, {'Content-Type':'application/json; charset=utf-8'}, JSON.stringify({error:'Запрос слишком большой.'})); chunks.push(c); }
+    req.body = Buffer.concat(chunks);
+  }
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
+  // Caddy terminates HTTPS; the game requires an https URL and checks Origin against it.
+  const request = new Request(`https://${req.headers.host}${req.url}`, {method: req.method, headers, body: req.method === 'POST' ? req.body : undefined});
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    await client.query("SET LOCAL statement_timeout = '8000ms'");
+    const result = await command(request, adapter(client));
+    await client.query('COMMIT');
+    send(res, result.status, Object.fromEntries(result.headers), Buffer.from(await result.arrayBuffer()));
+  } catch (e) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
+    console.error('OTRYV: database/API failure');
+    send(res, 503, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...SECURITY}, JSON.stringify({error:'Временно не удалось обработать запрос. Попробуйте ещё раз.'}));
+  } finally { client?.release(); }
+}
+
+async function file(req, res, pathname) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, {...SECURITY}, '');
+  let rel;
+  try { rel = decodeURIComponent(pathname); } catch { return send(res, 400, {...SECURITY}, ''); }
+  if (rel === '/') rel = '/index.html';
+  const full = path.resolve(PUBLIC, '.' + rel);
+  if (!full.startsWith(PUBLIC + path.sep)) return send(res, 404, {...SECURITY}, '');
+  try {
+    if (!(await stat(full)).isFile()) throw new Error();
+    const body = await readFile(full);
+    const long = rel.startsWith('/fonts/') || rel.startsWith('/vendor/');
+    send(res, 200, {...SECURITY, 'Content-Type': TYPES[path.extname(full)] || 'application/octet-stream',
+      'Cache-Control': rel === '/index.html' ? 'no-store' : long ? 'public, max-age=604800' : 'public, max-age=0, must-revalidate'}, req.method === 'HEAD' ? '' : body);
+  } catch { send(res, 404, {...SECURITY, 'Content-Type':'text/plain; charset=utf-8'}, 'Not found'); }
+}
+
+function send(res, status, headers, body) { if (!res.headersSent) { res.writeHead(status, headers); res.end(body); } }
+
+const server = http.createServer((req, res) => {
+  const {pathname} = new URL(req.url, 'http://local');
+  const m = pathname.match(/^\/api\/([a-z-]+)$/);
+  if (m && ACTIONS.has(m[1])) return void api(req, res, m[1]);
+  if (pathname.startsWith('/api/')) return send(res, 404, {'Content-Type':'application/json; charset=utf-8',...SECURITY}, JSON.stringify({error:'Действие не найдено.'}));
+  void file(req, res, pathname);
+});
+
+async function runCleanup() {
+  const client = await pool.connect().catch(() => null);
+  if (!client) return console.error('OTRYV: cleanup could not connect');
+  try { await cleanup(client); } catch { console.error('OTRYV: cleanup failed'); } finally { client.release(); }
+}
+
+if (process.argv.includes('--migrate-only')) {
+  await migrate(); await pool.end();
+} else {
+  await migrate();
+  const port = Number(process.env.PORT || 3000), host = process.env.HOST || '127.0.0.1';
+  server.listen(port, host, () => console.log(`OTRYV: listening on http://${host}:${port}`));
+  const timer = setInterval(runCleanup, CLEANUP_EVERY);
+  const stop = () => { clearInterval(timer); server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(0), 5000).unref(); };
+  process.on('SIGTERM', stop); process.on('SIGINT', stop);
+}

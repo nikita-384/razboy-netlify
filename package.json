@@ -1,8 +1,14 @@
 {
-  "name":"razboy-netlify",
-  "version":"1.0.0",
-  "private":true,
-  "type":"module",
-  "scripts":{"test":"node --test tests/*.test.mjs"},
-  "dependencies":{"@netlify/database":"2.0.6"}
+  "name": "razboy-netlify",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "node server/vps.mjs"
+  },
+  "dependencies": {
+    "@netlify/database": "2.0.6",
+    "pg": "8.23.1"
+  }
 }

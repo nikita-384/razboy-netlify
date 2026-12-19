@@ -1,0 +1,26 @@
+[Unit]
+Description=ОТРЫВ game server
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+User=otryv
+Group=otryv
+WorkingDirectory=/opt/otryv
+EnvironmentFile=/etc/otryv.env
+ExecStart=/usr/local/bin/node /opt/otryv/server/vps.mjs
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadOnlyPaths=/opt/otryv
+
+[Install]
+WantedBy=multi-user.target
