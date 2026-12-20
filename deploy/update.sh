@@ -5,7 +5,10 @@ cd /opt/otryv
 git pull --ff-only
 npm ci --omit=dev --no-audit --no-fund
 install -m 644 deploy/otryv.service /etc/systemd/system/otryv.service
+install -m 644 deploy/otryv-autoupdate.service /etc/systemd/system/otryv-autoupdate.service
+install -m 644 deploy/otryv-autoupdate.timer /etc/systemd/system/otryv-autoupdate.timer
 systemctl daemon-reload
+systemctl enable --now otryv-autoupdate.timer
 systemctl restart otryv   # migrations run on start
 # Keep the HTTPS config and server protection in step with the repository.
 domain=$(grep -oE '^[a-z0-9][a-z0-9.-]*\.[a-z]{2,} \{' /etc/caddy/Caddyfile 2>/dev/null | grep -v '^www\.' | head -1 | cut -d' ' -f1 || true)

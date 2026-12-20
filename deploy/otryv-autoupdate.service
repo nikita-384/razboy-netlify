@@ -1,0 +1,8 @@
+[Unit]
+Description=ОТРЫВ: install the latest version from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/otryv/deploy/autoupdate.sh

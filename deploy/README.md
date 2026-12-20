@@ -58,6 +58,14 @@ bash /opt/otryv/deploy/update.sh
 
 Миграции базы применяются автоматически при запуске.
 
+### Автообновление
+
+После первого запуска `update.sh` сервер сам проверяет GitHub каждые 2 минуты и, если в ветке `main` есть новая версия, ставит её (тот же `update.sh`). Вручную ничего вводить больше не нужно.
+
+- Посмотреть журнал: `journalctl -u otryv-autoupdate -n 50`
+- Выключить: `systemctl disable --now otryv-autoupdate.timer`
+- Включить снова: `systemctl enable --now otryv-autoupdate.timer`
+
 ## 5. Обслуживание
 
 - Журнал игры: `journalctl -u otryv -n 100`
