@@ -102,7 +102,7 @@ test('Capture by code: only the robber sees it, wrong codes lock, caught robber 
  const s=await post('start',{geoConsent:true,presence:proof},r.token);
  const me={};for(const t of tokens)me[t]=(await call('state',{code:r.code,token:t})).me;
  const cossack=tokens.find(t=>me[t].team==='Казаки');const robbers=tokens.filter(t=>me[t].team==='Разбойники');
- assert.equal(robbers.length,3);assert.equal(tokens.filter(t=>me[t].team==='Казаки').length,2);assert.equal(s.room.winner,null);
+ assert.equal(robbers.length,4);assert.equal(tokens.filter(t=>me[t].team==='Казаки').length,1);assert.equal(s.room.winner,null);
  // Codes: 4 digits, only for the robber themself, never in the player list.
  for(const t of robbers){assert.match(me[t].catchCode,/^\d{4}$/);assert(me[t].catchCodeTtl>0&&me[t].catchCodeTtl<=20000)}
  assert.equal(me[cossack].catchCode,undefined);
@@ -190,8 +190,8 @@ test('Team radio: clips reach only the sender\'s own team, are validated and van
  await post('voice',clip,cossack,409);
  assert.deepEqual(await listen(cossack),[]);
 });
-test('Teams: exactly two cossacks from three players up, one in a two-player game',async()=>{
- for(const n of [2,3,4,8,20]){
+test('Teams: one cossack up to 9 players, two from 10 players up',async()=>{
+ for(const n of [2,3,9,10,20]){
   const {call}=fixture();
   const r=await call('create',{body:create});
   const post=(action,body={},token='',status=200)=>call(action,{body:{code:r.code,...body},token,status});
@@ -200,6 +200,6 @@ test('Teams: exactly two cossacks from three players up, one in a two-player gam
   for(const t of tokens)await post('ready',{ready:true,geoConsent:true,presence:proof},t);
   const s=await post('start',{geoConsent:true,presence:proof},r.token);
   const c=s.players.filter(p=>p.team==='Казаки').length;
-  assert.equal(c,n>2?2:1,`${n} players`);assert.equal(s.players.filter(p=>p.team==='Разбойники').length,n-c);
+  assert.equal(c,n>=10?2:1,`${n} players`);assert.equal(s.players.filter(p=>p.team==='Разбойники').length,n-c);
  }
 });

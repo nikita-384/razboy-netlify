@@ -120,8 +120,8 @@ export async function command(req,db){
  if(action==='start'){
   if(auth!==room.owner)return fail('Только организатор может начать игру.',403);if(room.phase!=='lobby')return fail('Игра уже началась.',409);const err=b.geoConsent===true?presenceError(b.presence,room.radius,!!room.test_mode):'Организатор должен подтвердить GPS.';if(err){await run(db,'UPDATE members SET ready=0, verified_until=0 WHERE room=? AND token=?',code,auth);return fail(err,403)} const players=await all(db,'SELECT token,ready,verified_until FROM members WHERE room=? ORDER BY joined,token',code);if(players.length<2||players.some(p=>!p.ready||p.verified_until<=now))return fail('Для запуска все участники должны находиться в зоне и подтвердить готовность.');
   // Assign teams in one D1 batch, only if lobby with exactly the same ready roster.
-  const shuffled=players.map(p=>({p,n:crypto.getRandomValues(new Uint32Array(1))[0]})).sort((a,b)=>a.n-b.n).map(x=>x.p);// Always two cossacks; with only two players, one (someone has to run).
-  const pursuers=players.length>2?2:1;
+  const shuffled=players.map(p=>({p,n:crypto.getRandomValues(new Uint32Array(1))[0]})).sort((a,b)=>a.n-b.n).map(x=>x.p);// One cossack for up to 9 players, two from 10 players up.
+  const pursuers=players.length>=10?2:1;
   const marks=players.map(()=>'?').join(',');const gate=db.prepare("UPDATE rooms SET phase='playing',started=? WHERE code=? AND phase='lobby' AND (SELECT COUNT(*) FROM members WHERE room=?)=? AND NOT EXISTS(SELECT 1 FROM members WHERE room=? AND (ready=0 OR verified_until<=? OR token NOT IN ("+marks+")))").bind(now,code,code,players.length,code,now,...players.map(p=>p.token));
   const assignments=shuffled.map((p,i)=>db.prepare("UPDATE members SET team=?,catch_secret=?,catch_fails=0,catch_lock=0 WHERE room=? AND token=? AND EXISTS(SELECT 1 FROM rooms WHERE code=? AND started=? AND phase='playing')").bind(i<pursuers?COSSACKS:ROBBERS,token(),code,p.token,code,now));const results=await db.batch([gate,...assignments]);if(!results[0].meta.changes)return fail('Состав комнаты изменился. Попробуйте ещё раз.',409);return snapshot(db,code,auth);
  }
