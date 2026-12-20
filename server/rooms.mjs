@@ -1,4 +1,4 @@
-const TTL=8*60*60*1000, MAX=20, PRESENCE_TTL=120000, POSITION_TTL=20000, CODE_WINDOW=20000, CATCH_TRIES=3, CATCH_LOCK=30000;
+const TTL=8*60*60*1000, MAX=20, MAX_ROOMS=300, PRESENCE_TTL=120000, POSITION_TTL=20000, CODE_WINDOW=20000, CATCH_TRIES=3, CATCH_LOCK=30000;
 const COSSACKS='Казаки', ROBBERS='Разбойники';
 // Team radio: clips up to 15 s, deleted after a minute or when the round ends; nobody hears the other team.
 const VOICE_TTL=60000, VOICE_MAX_MS=15000, VOICE_MAX=400000, VOICE_GAP=800, VOICE_TYPES=['audio/webm','audio/ogg','audio/mp4','audio/aac','audio/mpeg'];
@@ -6,7 +6,7 @@ const pid=()=>token().slice(0,10);
 // A robber's catch code: 4 digits from a per-round secret and the current 20-second window. Only the robber is sent it.
 const enc=t=>new TextEncoder().encode(t);
 async function catchCode(secret,win){const key=await crypto.subtle.importKey('raw',enc(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);const m=new Uint8Array(await crypto.subtle.sign('HMAC',key,enc(String(win))));return String(((m[0]<<24|m[1]<<16|m[2]<<8|m[3])>>>0)%10000).padStart(4,'0')}
-const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",'Permissions-Policy':'geolocation=(self), camera=(), microphone=(self)','Referrer-Policy':'strict-origin-when-cross-origin','X-Content-Type-Options':'nosniff'};
+const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",'Permissions-Policy':'geolocation=(self), camera=(), microphone=(self), payment=(), usb=(), bluetooth=()','Strict-Transport-Security':'max-age=31536000','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'strict-origin-when-cross-origin','X-Content-Type-Options':'nosniff'};
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const fail=(message,status=400)=>json({error:message},status);
@@ -50,6 +50,7 @@ export async function command(req,db){
  let now=Date.now();
  if(action==='create'){
   const {lat,lng,radius,duration}=b;const test=b.test===true;const title=String(b.title||'').trim().slice(0,60)||'Городская игра';if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>85||Math.abs(lng)>180||![100,150,200,300,500].includes(radius)||!(test?[5,15,30,45,60]:[15,30,45,60]).includes(duration)||b.confirm!==true)return fail('Выберите общественное безопасное место и параметры зоны.');
+  const busy=await one(db,'SELECT COUNT(*) AS n FROM rooms WHERE expires>?',now);if(Number(busy?.n)>=MAX_ROOMS)return fail('Сервер сейчас заполнен. Попробуйте создать комнату позже.',503);
   const code=token(),owner=token();await db.batch([db.prepare('INSERT INTO rooms(code,title,lat,lng,radius,duration,expires,owner,test_mode) VALUES(?,?,?,?,?,?,?,?,?)').bind(code,title,lat,lng,radius,duration,now+TTL,owner,test?1:0),db.prepare('INSERT INTO members(room,token,pid,joined,ready) VALUES(?,?,?,?,0)').bind(code,owner,pid(),now)]);return json({code,token:owner});
  }
  const code=String(b.code||'');if(!/^[a-f0-9]{32}$/.test(code))return fail('Неверный код комнаты.');const room=await one(db,'SELECT * FROM rooms WHERE code=? AND expires>? FOR UPDATE',code,now);if(!room)return fail('Комната не найдена или срок приглашения истёк.',404);now=Date.now();if(room.expires<=now)return fail('Комната просрочена.',404);

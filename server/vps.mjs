@@ -19,9 +19,32 @@ const ACTIONS = new Set(['health','state','create','join','ready','remove-absent
 const MAX_BODY = 8192, MAX_VOICE_BODY = 420000;
 const CLEANUP_EVERY = 5 * 60 * 1000;
 
+// Per-IP request limits (fixed windows). Generous enough for a whole game behind one mobile operator IP.
+const LIMITS = {create: [10, 10 * 60000], join: [60, 10 * 60000], voice: [120, 60000], catch: [60, 60000], '*': [3000, 60000]};
+const hits = new Map();
+function clientIp(req) {
+  // Caddy is the only client of this port and sets X-Forwarded-For to the real address (last entry).
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
+  return fwd || req.socket.remoteAddress || '?';
+}
+function limited(req, action) {
+  const ip = clientIp(req), now = Date.now();
+  for (const key of [action, '*']) {
+    const rule = LIMITS[key]; if (!rule) continue;
+    const id = ip + '|' + key; let h = hits.get(id);
+    if (!h || h.reset <= now) { h = {n: 0, reset: now + rule[1]}; hits.set(id, h); }
+    if (++h.n > rule[0]) return Math.ceil((h.reset - now) / 1000);
+  }
+  return 0;
+}
+setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (h.reset <= now) hits.delete(k); }, 60000).unref();
+
 // Same security headers as netlify.toml.
 const SECURITY = {
-  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(self)',
+  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(self), payment=(), usb=(), bluetooth=()',
+  'Strict-Transport-Security': 'max-age=31536000',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -54,9 +77,12 @@ export async function migrate() {
 }
 
 async function api(req, res, action) {
+  const wait = limited(req, action);
+  if (wait) { req.resume(); return send(res, 429, {'Content-Type':'application/json; charset=utf-8','Retry-After':String(wait),'Cache-Control':'no-store',...SECURITY}, JSON.stringify({error:`Слишком много запросов. Подождите ${wait} с.`})); }
+  if (req.method !== 'GET' && req.method !== 'POST') return send(res, 405, {'Content-Type':'application/json; charset=utf-8',...SECURITY}, JSON.stringify({error:'Метод не поддерживается.'}));
   if (req.method === 'POST') {
     let size = 0; const chunks = [];
-    for await (const c of req) { size += c.length; if (size > (action === 'voice' ? MAX_VOICE_BODY : MAX_BODY)) return send(res, 413, {'Content-Type':'application/json; charset=utf-8'}, JSON.stringify({error:'Запрос слишком большой.'})); chunks.push(c); }
+    for await (const c of req) { size += c.length; if (size > (action === 'voice' ? MAX_VOICE_BODY : MAX_BODY)) { req.resume(); return send(res, 413, {'Content-Type':'application/json; charset=utf-8',...SECURITY}, JSON.stringify({error:'Запрос слишком большой.'})); } chunks.push(c); }
     req.body = Buffer.concat(chunks);
   }
   const headers = new Headers();
@@ -96,7 +122,7 @@ async function file(req, res, pathname) {
 
 function send(res, status, headers, body) { if (!res.headersSent) { res.writeHead(status, headers); res.end(body); } }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer({connectionsCheckingInterval: 2000, headersTimeout: 10000, requestTimeout: 20000}, (req, res) => {
   const {pathname} = new URL(req.url, 'http://local');
   const m = pathname.match(/^\/api\/([a-z-]+)$/);
   if (m && ACTIONS.has(m[1])) return void api(req, res, m[1]);
@@ -115,6 +141,8 @@ if (process.argv.includes('--migrate-only')) {
 } else {
   await migrate();
   const port = Number(process.env.PORT || 3000), host = process.env.HOST || '127.0.0.1';
+  // Slow-client protection: drop connections that send headers or bodies too slowly.
+  server.keepAliveTimeout = 5000; server.maxRequestsPerSocket = 1000; server.maxHeadersCount = 60;
   server.listen(port, host, () => console.log(`OTRYV: listening on http://${host}:${port}`));
   const timer = setInterval(runCleanup, CLEANUP_EVERY);
   const stop = () => { clearInterval(timer); server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(0), 5000).unref(); };

@@ -76,11 +76,7 @@ echo "== Резервные копии и обновления безопасн�
 install -m 755 deploy/backup.sh /etc/cron.daily/otryv-backup
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
-echo "== Файрвол"
-ufw allow OpenSSH >/dev/null
-ufw allow 80/tcp >/dev/null
-ufw allow 443/tcp >/dev/null
-ufw --force enable >/dev/null
+bash "$APP_DIR/deploy/harden.sh"
 
 sleep 2
 if curl -fsS http://127.0.0.1:3000/api/health -H "Host: $DOMAIN" >/dev/null; then

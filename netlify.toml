@@ -9,7 +9,10 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Permissions-Policy = "geolocation=(self), camera=(), microphone=(self)"
+    Permissions-Policy = "geolocation=(self), camera=(), microphone=(self), payment=(), usb=(), bluetooth=()"
+    Strict-Transport-Security = "max-age=31536000"
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Resource-Policy = "same-origin"
     Referrer-Policy = "strict-origin-when-cross-origin"
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"

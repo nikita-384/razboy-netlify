@@ -1,6 +1,21 @@
 # ОТРЫВ: HTTPS certificate is issued automatically for the domain.
+{
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 20s
+			write 30s
+			idle 2m
+		}
+	}
+}
+
 __DOMAIN__ {
 	encode zstd gzip
+	request_body {
+		max_size 512KB
+	}
+	header -Server
 	reverse_proxy 127.0.0.1:3000
 }
 
