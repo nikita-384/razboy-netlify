@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Move the game to a new domain. Run as root:  bash /opt/otryv/deploy/set-domain.sh otryvrun.ru
-# The old address keeps working and redirects to the new one. HTTPS is issued automatically.
+# The new domain becomes the only address of the game (www redirects to it). HTTPS is issued automatically.
 set -euo pipefail
 NEW="${1:-}"
 CADDY=/etc/caddy/Caddyfile
@@ -17,15 +17,8 @@ if [[ " $dns " != *" $ip "* ]]; then
   exit 1
 fi
 
-old=$(grep -oE '^[a-z0-9][a-z0-9.-]*\.[a-z]{2,} \{' "$CADDY" 2>/dev/null | grep -v '^www\.' | head -1 | cut -d' ' -f1 || true)
-olds=$( { [[ -n "$old" && "$old" != "$NEW" ]] && echo "$old"; sed -n '/^# Старые адреса/,$p' "$CADDY" 2>/dev/null | grep -oE '^[a-z0-9][a-z0-9.-]*\.[a-z]{2,} \{' | cut -d' ' -f1; } | grep -vx "$NEW" | sort -u || true)
-
 tmp=$(mktemp)
 sed "s/__DOMAIN__/$NEW/g" deploy/Caddyfile > "$tmp"
-if [[ -n "$olds" ]]; then
-  printf '\n# Старые адреса: перенаправляются на основной домен\n' >> "$tmp"
-  for d in $olds; do printf '%s {\n\tredir https://%s{uri} permanent\n}\n' "$d" "$NEW" >> "$tmp"; done
-fi
 caddy validate --config "$tmp" --adapter caddyfile >/dev/null
 cp "$CADDY" "$CADDY.bak" 2>/dev/null || true
 install -m 644 "$tmp" "$CADDY"; rm -f "$tmp"

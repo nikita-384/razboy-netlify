@@ -15,7 +15,6 @@ systemctl restart otryv   # migrations run on start
 domain=$(grep -oE '^[a-z0-9][a-z0-9.-]*\.[a-z]{2,} \{' /etc/caddy/Caddyfile 2>/dev/null | grep -v '^www\.' | head -1 | cut -d' ' -f1 || true)
 if [[ -n "$domain" ]]; then
   sed "s/__DOMAIN__/$domain/g" deploy/Caddyfile > /tmp/otryv-Caddyfile
-  sed -n '/^# Старые адреса/,$p' /etc/caddy/Caddyfile | sed '1s/^/\n/' >> /tmp/otryv-Caddyfile || true
   if caddy validate --config /tmp/otryv-Caddyfile --adapter caddyfile >/dev/null 2>&1; then
     install -m 644 /tmp/otryv-Caddyfile /etc/caddy/Caddyfile && systemctl reload caddy
   fi
