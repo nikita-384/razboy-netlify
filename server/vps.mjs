@@ -15,12 +15,13 @@ import {cleanup} from './cleanup.mjs';
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PUBLIC = path.join(ROOT, 'public');
 const MIGRATIONS = path.join(ROOT, 'netlify', 'database', 'migrations');
-const ACTIONS = new Set(['health','state','create','join','ready','remove-absent','start','position-enable','position-stop','position','catch','voice','leave']);
+const ACTIONS = new Set(['places','admin','health','state','create','join','ready','remove-absent','start','position-enable','position-stop','position','catch','voice','leave']);
+const NO_DB = new Set(['places', 'admin']);
 const MAX_BODY = 8192, MAX_VOICE_BODY = 420000;
 const CLEANUP_EVERY = 5 * 60 * 1000;
 
 // Per-IP request limits (fixed windows). Generous enough for a whole game behind one mobile operator IP.
-const LIMITS = {create: [10, 10 * 60000], join: [60, 10 * 60000], voice: [120, 60000], catch: [60, 60000], '*': [3000, 60000]};
+const LIMITS = {places: [30, 10 * 60000], admin: [10, 10 * 60000], create: [10, 10 * 60000], join: [60, 10 * 60000], voice: [120, 60000], catch: [60, 60000], '*': [3000, 60000]};
 const hits = new Map();
 function clientIp(req) {
   // Caddy is the only client of this port and sets X-Forwarded-For to the real address (last entry).
@@ -48,7 +49,7 @@ const SECURITY = {
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://overpass-api.de https://maps.mail.ru; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.json':'application/json'};
 
@@ -89,6 +90,10 @@ async function api(req, res, action) {
   for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
   // Caddy terminates HTTPS; the game requires an https URL and checks Origin against it.
   const request = new Request(`https://${req.headers.host}${req.url}`, {method: req.method, headers, body: req.method === 'POST' ? req.body : undefined});
+  if (NO_DB.has(action)) {
+    try { const result = await command(request, null); return send(res, result.status, Object.fromEntries(result.headers), Buffer.from(await result.arrayBuffer())); }
+    catch { return send(res, 503, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...SECURITY}, JSON.stringify({error:'Временно не удалось обработать запрос.'})); }
+  }
   let client;
   try {
     client = await pool.connect();

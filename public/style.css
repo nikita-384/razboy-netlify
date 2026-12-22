@@ -389,3 +389,7 @@ body[data-screen=result] .panel-top{display:none}
 .draw-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .draw-count{color:var(--muted);font-size:13px}
 .place-list button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
+.admin-box{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.admin-box summary{cursor:pointer;color:var(--muted);font-size:13px;min-height:44px;display:flex;align-items:center}
+.admin-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.admin-row input{flex:1;min-width:160px}

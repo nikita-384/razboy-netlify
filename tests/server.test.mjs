@@ -4,6 +4,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {command} from '../server/rooms.mjs';
 import {adapter} from '../server/adapter.mjs';
+import {setOverpassFetch} from '../server/places.mjs';
+const ADMIN='test-admin-key-0123456789';process.env.OTRYV_ADMIN_KEY=ADMIN;
 const migration=name=>readFileSync(new URL('../netlify/database/migrations/'+name,import.meta.url),'utf8');
 // SQLite cannot alter CHECK constraints: widen the original one and skip constraint statements of later migrations.
 const schema=migration('20261219090000_rooms.sql').replace('CHECK(duration IN (15,30,45,60))','CHECK(duration IN (5,15,30,45,60))').replace('CHECK(radius IN (100,150,200,300,500))','CHECK(radius BETWEEN 20 AND 2000)')
@@ -33,7 +35,7 @@ function fixture(){
  return {db,call};
 }
 const proof={distance:10,accuracy:5,age:0,east:10,north:0};
-const create={lat:53.37596,lng:51.3452,radius:150,duration:15,confirm:true,title:'Тест'};
+const create={lat:53.37596,lng:51.3452,radius:150,duration:15,confirm:true,title:'Тест',admin:ADMIN};
 test('Netlify room protocol: consent, zone, readiness, live markers, revocation, expired round, leave',async()=>{
  const {db,call}=fixture();
  assert.equal((await call('health')).ok,true);
@@ -231,4 +233,36 @@ test('Zones: 1-2 km circles and outlined areas (park, embankment) with an inside
  // bad outlines: self-crossing, too far, too small, meeting point outside
  for(const zone of [[[-100,-100],[100,100],[100,-100],[-100,100]],[[-100,-100],[2500,0],[-100,100]],[[0,-5],[10,0],[0,5]],[[100,100],[200,100],[200,200],[100,200]],'x'])
   await call('create',{body:{...create,zone},status:400});
+});
+
+test('Safety: players create rooms only in a park or embankment the server looked up; circles, outlines and test mode need the admin key',async()=>{
+ const {call}=fixture();
+ const R=6371000,D=Math.PI/180,C={lat:53.37596,lng:51.3452};
+ const ll=(x,y)=>({lat:C.lat+y/R/D,lon:C.lng+x/(R*Math.cos(C.lat*D))/D});
+ const ring=pts=>pts.concat([pts[0]]).map(([x,y])=>ll(x,y));
+ const overpass={elements:[
+  {type:'way',tags:{leisure:'park',name:'Парк Победы'},geometry:ring([[-200,-150],[250,-150],[250,0],[0,0],[0,200],[-200,200]])},
+  {type:'way',tags:{highway:'footway',name:'Волжская набережная'},geometry:[ll(-800,-500),ll(-400,-450),ll(0,-380),ll(300,-420)]}]};
+ let fetched=0;
+ setOverpassFetch(async(url)=>{fetched++;if(/mail\.ru/.test(url))return new Response('busy',{status:504});return new Response(JSON.stringify(overpass),{headers:{'Content-Type':'application/json'}})});
+ const {admin:_,...plain}=create;
+ assert.equal((await call('admin',{body:{key:ADMIN}})).admin,true);
+ assert.equal((await call('admin',{body:{key:'wrong'}})).admin,false);
+ await call('create',{body:plain,status:403});
+ await call('create',{body:{...plain,zone:[[-100,-100],[100,-100],[100,100],[-100,100]]},status:403});
+ await call('create',{body:{...create,test:true,duration:5,admin:'wrong'},status:403});
+ const found=(await call('places',{body:{lat:C.lat,lng:C.lng}})).places;
+ assert.deepEqual(found.map(p=>p.kind),['Парк','Набережная']);
+ const again=(await call('places',{body:{lat:C.lat,lng:C.lng}})).places;
+ assert.equal(fetched,2,'second search in the same area is served from the cache');
+ assert.notEqual(found[0].id,again[0].id);
+ // the room gets the server's outline, whatever the browser claims
+ const r=await call('create',{body:{...plain,title:'',place:found[0].id,lat:0,lng:0,zone:[[-1900,-1900],[1900,-1900],[0,1900]]}});
+ const st=await call('state',{code:r.code,token:r.token});
+ assert.equal(st.room.title,'Парк Победы');assert.deepEqual(st.room.zone,found[0].zone);assert.equal(st.room.lat,found[0].lat);
+ await call('create',{body:{...plain,place:'0'.repeat(24)},status:400});
+ await call('create',{body:{...plain,place:found[1].id,test:true,duration:5},status:403});
+ assert.ok((await call('create',{body:{...plain,place:found[1].id}})).code);
+ setOverpassFetch(async()=>{throw new Error('down')});
+ await call('places',{body:{lat:55.7558,lng:37.6173},status:503});
 });

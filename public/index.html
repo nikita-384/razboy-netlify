@@ -12,11 +12,11 @@
 <link rel="preload" href="/fonts/dela-gothic-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/img/hero-park-sm.webp" as="image" type="image/webp" media="(max-width: 600px)">
 <link rel="stylesheet" href="/vendor/leaflet.css">
-<link rel="stylesheet" href="/style.css?v=otryv13">
+<link rel="stylesheet" href="/style.css?v=otryv14">
 <script defer src="/vendor/leaflet.js"></script>
 <script defer src="/vendor/qr.js"></script>
-<script defer src="/app.js?v=otryv13"></script>
-<script defer src="/zones.js?v=otryv13"></script>
+<script defer src="/app.js?v=otryv14"></script>
+<script type="module" src="/zones.js?v=otryv14"></script>
 </head>
 <body data-screen="home">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -108,7 +108,7 @@
           <option value="21.0278,105.8342">Ханой</option>
           <option value="12.2388,109.1967">Нячанг</option>
         </select></label>
-        <div class="coordrow">
+        <div class="coordrow" hidden>
           <label>Широта<input id="lat" type="number" step="any" placeholder="53.2000" min="-85" max="85" inputmode="decimal"></label>
           <label>Долгота<input id="lng" type="number" step="any" placeholder="50.1000" min="-180" max="180" inputmode="decimal"></label>
           <button id="coordsBtn" class="small outline">Указать</button>
@@ -116,17 +116,17 @@
         <label>Название комнаты<input id="roomTitle" maxlength="60" value="Городская игра" placeholder="Например: Отрыв в парке"></label>
         <div class="zone-field">
           <span id="zoneLabel">Игровая зона</span>
-          <div class="chips seg" id="zoneTabs" role="group" aria-labelledby="zoneLabel">
-            <button type="button" data-zone="circle" class="active" aria-pressed="true">Круг</button><button type="button" data-zone="place" aria-pressed="false">Парк, набережная</button><button type="button" data-zone="draw" aria-pressed="false">Свой участок</button>
+          <div class="chips seg" id="zoneTabs" role="group" aria-labelledby="zoneLabel" hidden>
+            <button type="button" data-zone="circle" aria-pressed="false">Круг</button><button type="button" data-zone="place" class="active" aria-pressed="true">Парк, набережная</button><button type="button" data-zone="draw" aria-pressed="false">Свой участок</button>
           </div>
-          <div id="zoneCircle" class="radius-field">
+          <div id="zoneCircle" class="radius-field" hidden>
             <span id="radiusLabel">Радиус</span>
             <div class="chips" id="radiusChips" role="group" aria-labelledby="radiusLabel">
               <button type="button" data-radius="100">100 м</button><button type="button" data-radius="150" class="active">150 м</button><button type="button" data-radius="200">200 м</button><button type="button" data-radius="300">300 м</button><button type="button" data-radius="500">500 м</button><button type="button" data-radius="1000">1 км</button><button type="button" data-radius="2000">2 км</button>
             </div>
           </div>
-          <div id="zonePlace" hidden>
-            <p class="hint">Сдвинь карту к нужному району. Найдём парки, скверы и набережные в 2 км от центра карты (данные OpenStreetMap).</p>
+          <div id="zonePlace">
+            <p class="hint">Играем только в парках, скверах и на набережных. Сдвинь карту к нужному району и нажми «Найти рядом» — покажем такие места в 2 км от центра карты (данные OpenStreetMap).</p>
             <button type="button" id="placeSearch" class="outline full">Найти рядом</button>
             <ul id="placeList" class="place-list" aria-label="Найденные участки"></ul>
           </div>
@@ -141,10 +141,19 @@
           <option value="45">45 минут</option>
           <option value="60">60 минут</option>
         </select></label>
-        <label class="check test-check"><input id="testMode" type="checkbox"><span><b>Тестовый режим</b> — для проверки вдвоём: можно играть не в точке сбора, доступен раунд 5 минут. Комната помечается «ТЕСТ».</span></label>
+        <label class="check test-check" hidden><input id="testMode" type="checkbox"><span><b>Тестовый режим</b> — для проверки вдвоём: можно играть не в точке сбора, доступен раунд 5 минут. Комната помечается «ТЕСТ».</span></label>
         <label class="check"><input id="confirmCreate" type="checkbox"><span>Выбираю общественную безопасную площадку, без дорог, закрытых территорий и опасных участков. Мне 18+.</span></label>
         <button id="submitCreate" class="primary big full" disabled>Создать и получить QR</button>
         <p class="hint">Для создания комнаты GPS не нужен. Участники подтвердят присутствие при входе и готовности.</p>
+        <details class="admin-box" id="adminBox">
+          <summary>Администратор</summary>
+          <div class="admin-row">
+            <input id="adminKey" type="password" autocomplete="off" placeholder="Ключ администратора" aria-label="Ключ администратора">
+            <button type="button" id="adminLogin" class="small outline">Войти</button>
+            <button type="button" id="adminLogout" class="small ghost" hidden>Выйти из режима</button>
+          </div>
+          <p id="adminState" class="hint" aria-live="polite"></p>
+        </details>
       </aside>
 
       <aside class="panel" id="roomPanel" hidden>

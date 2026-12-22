@@ -1,3 +1,4 @@
+import {findPlaces,takePlace,isAdmin} from './places.mjs';
 const TTL=8*60*60*1000, MAX=20, MAX_ROOMS=300, PRESENCE_TTL=120000, POSITION_TTL=20000, CODE_WINDOW=20000, CATCH_TRIES=3, CATCH_LOCK=30000;
 const COSSACKS='Казаки', ROBBERS='Разбойники';
 // Team radio: clips up to 15 s, deleted after a minute or when the round ends; nobody hears the other team.
@@ -6,7 +7,7 @@ const pid=()=>token().slice(0,10);
 // A robber's catch code: 4 digits from a per-round secret and the current 20-second window. Only the robber is sent it.
 const enc=t=>new TextEncoder().encode(t);
 async function catchCode(secret,win){const key=await crypto.subtle.importKey('raw',enc(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);const m=new Uint8Array(await crypto.subtle.sign('HMAC',key,enc(String(win))));return String(((m[0]<<24|m[1]<<16|m[2]<<8|m[3])>>>0)%10000).padStart(4,'0')}
-const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://overpass-api.de https://maps.mail.ru; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",'Permissions-Policy':'geolocation=(self), camera=(), microphone=(self), payment=(), usb=(), bluetooth=()','Strict-Transport-Security':'max-age=31536000','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'strict-origin-when-cross-origin','X-Content-Type-Options':'nosniff'};
+const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",'Permissions-Policy':'geolocation=(self), camera=(), microphone=(self), payment=(), usb=(), bluetooth=()','Strict-Transport-Security':'max-age=31536000','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'strict-origin-when-cross-origin','X-Content-Type-Options':'nosniff'};
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const fail=(message,status=400)=>json({error:message},status);
@@ -70,9 +71,18 @@ export async function command(req,db){
  if(req.headers.get('origin')&&req.headers.get('origin')!==u.origin)return fail('Неверный источник запроса.',403);
  if(!req.headers.get('content-type')?.includes('application/json'))return fail('Ожидается JSON.',415);
  const raw=await req.text();if(new TextEncoder().encode(raw).length>(action==='voice'?VOICE_MAX+1024:4096))return fail('Запрос слишком большой.',413);let b;try{b=JSON.parse(raw)}catch{return fail('Неверный запрос.')}if(!b||typeof b!=='object'||Array.isArray(b))return fail('Неверный запрос.');
+ // Parks and embankments near the organiser's map view; no database work, so it never holds a game transaction.
+ if(action==='places'){const lat=Number(b.lat),lng=Number(b.lng);if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>85||Math.abs(lng)>180)return fail('Неверные координаты.');try{return json({places:await findPlaces({lat,lng})})}catch{return fail('Поиск по карте сейчас недоступен. Попробуйте через минуту.',503)}}
+ if(action==='admin')return json({admin:isAdmin(b.key)});
  let now=Date.now();
  if(action==='create'){
-  const {lat,lng,duration}=b;let radius=b.radius;const zone=b.zone==null?null:parseZone(b.zone);if(b.zone!=null&&!zone)return fail('Участок не подходит: обведите его заново (без пересечений, не больше 2 км от центра).');if(zone)radius=Math.max(20,Math.ceil(Math.max(...zone.map(p=>Math.hypot(...p)))));const test=b.test===true;const title=String(b.title||'').trim().slice(0,60)||'Городская игра';if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>85||Math.abs(lng)>180||!(zone||RADII.includes(radius))||!(test?[5,15,30,45,60]:[15,30,45,60]).includes(duration)||b.confirm!==true)return fail('Выберите общественное безопасное место и параметры зоны.');
+  // Safety: everyone plays in a park or on an embankment the server looked up itself.
+  // Circles, hand-drawn areas and test mode are for the administrator only.
+  const admin=isAdmin(b.admin),place=b.place==null?null:takePlace(b.place);
+  if(b.place!=null&&!place)return fail('Список участков устарел — нажмите «Найти рядом» ещё раз.');
+  if(!place&&!admin)return fail('Игру можно создать только в парке или на набережной — выберите участок из списка.',403);
+  if(b.test===true&&!admin)return fail('Тестовый режим доступен только администратору.',403);
+  const {duration}=b;let {lat,lng}=place||b;let radius=b.radius;const zone=place?place.zone:b.zone==null?null:parseZone(b.zone);if(!place&&b.zone!=null&&!zone)return fail('Участок не подходит: обведите его заново (без пересечений, не больше 2 км от центра).');if(zone)radius=Math.max(20,Math.ceil(Math.max(...zone.map(p=>Math.hypot(...p)))));const test=b.test===true;const title=String(b.title||'').trim().slice(0,60)||(place?.name||'').slice(0,60)||'Городская игра';if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>85||Math.abs(lng)>180||!(zone||RADII.includes(radius))||!(test?[5,15,30,45,60]:[15,30,45,60]).includes(duration)||b.confirm!==true)return fail('Выберите общественное безопасное место и параметры зоны.');
   const busy=await one(db,'SELECT COUNT(*) AS n FROM rooms WHERE expires>?',now);if(Number(busy?.n)>=MAX_ROOMS)return fail('Сервер сейчас заполнен. Попробуйте создать комнату позже.',503);
   const code=token(),owner=token();await db.batch([db.prepare('INSERT INTO rooms(code,title,lat,lng,radius,duration,expires,owner,test_mode,zone) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(code,title,lat,lng,radius,duration,now+TTL,owner,test?1:0,zone?JSON.stringify(zone):null),db.prepare('INSERT INTO members(room,token,pid,joined,ready) VALUES(?,?,?,?,0)').bind(code,owner,pid(),now)]);return json({code,token:owner});
  }

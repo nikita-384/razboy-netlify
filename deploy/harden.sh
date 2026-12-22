@@ -6,6 +6,9 @@ set -euo pipefail
 if [[ $EUID -ne 0 ]]; then echo "Запустите от root" >&2; exit 1; fi
 export DEBIAN_FRONTEND=noninteractive
 
+# Administrator key for the game (created once; see admin-key.sh).
+bash "$(dirname "$0")/admin-key.sh"
+
 echo "== Защита от перебора паролей (fail2ban)"
 apt-get install -y -q fail2ban python3-systemd >/dev/null
 cat > /etc/fail2ban/jail.d/otryv.local <<'EOF'
