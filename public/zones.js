@@ -1,7 +1,7 @@
 // Organiser tools for the game zone. Everyone picks a park or embankment that the server looked up
 // (POST /api/places); the administrator also gets circles, hand-drawn outlines and test mode.
 // Shares app.js globals (map, point, marker, circle, halo, status, show, api, storage, updateCreate, $).
-import {makeZone, toLL, ZONE_MAX_POINTS} from './zone-geo.js?v=otryv14';
+import {makeZone, toLL, ZONE_MAX_POINTS} from './zone-geo.js?v=otryv15';
 
 const ZONE_STYLE = {color: '#1f5200', weight: 4, fillColor: '#b9ef62', fillOpacity: .18, interactive: false};
 const HALO_STYLE = {color: '#ffffff', weight: 9, opacity: .9, fill: false, interactive: false};

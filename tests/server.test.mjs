@@ -266,3 +266,27 @@ test('Safety: players create rooms only in a park or embankment the server looke
  setOverpassFetch(async()=>{throw new Error('down')});
  await call('places',{body:{lat:55.7558,lng:37.6173},status:503});
 });
+
+test('Live round: a weak or edge GPS fix keeps players on the map; only clearly leaving the zone hides them',async()=>{
+ const {call}=fixture();
+ const room=await call('create',{body:{...create,zone:[[-300,-30],[300,-30],[300,30],[-300,30]]}});
+ const C=room.code,host=room.token;
+ const g=await call('join',{body:{code:C,presence:{east:50,north:0,distance:50,accuracy:5,age:0},geoConsent:true,confirm:true}});
+ const guest=g.token;
+ for(const who of [host,guest])await call('ready',{token:who,body:{code:C,ready:true,presence:{east:0,north:0,distance:0,accuracy:5,age:0},geoConsent:true,confirm:true}});
+ await call('start',{token:host,body:{code:C,geoConsent:true,presence:{east:0,north:0,distance:0,accuracy:5,age:0}}});
+ const keys={};for(const [n,who] of Object.entries({host,guest}))keys[n]=(await call('position-enable',{token:who,body:{code:C,geoConsent:true}})).liveKey;
+ const at=(who,key,east,north,accuracy=8)=>call('position',{token:who,body:{code:C,geoConsent:true,liveKey:key,presence:{east,north,distance:Math.hypot(east,north),accuracy,age:0}}});
+ await at(host,keys.host,0,0);await at(guest,keys.guest,100,0);
+ const seesGuest=s=>s.players.some(p=>!p.me&&p.position);
+ // host stands 5 m from the long edge with a 20 m GPS circle; then the fix gets vague (90 m) under trees
+ assert.ok(seesGuest(await at(host,keys.host,0,25,20)),'near the edge: still sees the other player');
+ const vague=await at(host,keys.host,0,0,90);assert.ok(seesGuest(vague),'vague fix: nothing disappears');
+ assert.equal(vague.me.locationStatus,'live');
+ // guest steps just over the line, within GPS error: stays on the map
+ assert.ok(seesGuest(await at(host,keys.host,0,0)));await at(guest,keys.guest,100,40,15);
+ assert.ok(seesGuest(await at(host,keys.host,0,0)),'GPS error over the edge is tolerated');
+ // guest really leaves the embankment
+ await call('position',{token:guest,status:403,body:{code:C,geoConsent:true,liveKey:keys.guest,presence:{east:100,north:120,distance:Math.hypot(100,120),accuracy:8,age:0}}});
+ assert.ok(!seesGuest(await at(host,keys.host,0,0)),'player who left the zone disappears');
+});

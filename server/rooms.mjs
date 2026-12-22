@@ -115,10 +115,15 @@ export async function command(req,db){
  if(action==='position'){
   if(room.phase!=='playing'||now>=room.started+room.duration*60000)return fail('Раунд не активен.',409);
   const member=await one(db,'SELECT team,live_key FROM members WHERE room=? AND token=?',code,auth);if(!member?.team)return fail('Вы не участвуете в этой партии.',403);if(!member.live_key||b.liveKey!==member.live_key)return fail('GPS отключён. Включите его заново.',403);
-  const proof=b.presence;let err=b.geoConsent===true?presenceError(proof,room):'Разрешите показ GPS во время партии.';
-  if(!err&&room.test_mode&&(!Number.isFinite(proof.east)||!Number.isFinite(proof.north)||Math.abs(Math.hypot(proof.east,proof.north)-proof.distance)>Math.max(12,proof.distance*0.01)))err='Позиция не подтверждена.';
-  else if(!err&&!room.test_mode&&(!Number.isFinite(proof.east)||!Number.isFinite(proof.north)||Math.abs(proof.east)>room.radius||Math.abs(proof.north)>room.radius||Math.abs(Math.hypot(proof.east,proof.north)-proof.distance)>12||(zoneOf(room)?!inside(zoneOf(room),proof.east,proof.north):Math.hypot(proof.east,proof.north)+proof.accuracy>room.radius+1)))err='Позиция не подтверждена внутри зоны.';
-  if(err){await run(db,"UPDATE members SET pos_east=NULL,pos_north=NULL,pos_at=0,position_status='outside' WHERE room=? AND token=? AND live_key=?",code,auth,b.liveKey);return fail(err,403)}
+  // During the round a single weak or edge fix must not hide anyone: only consent problems and being clearly
+  // outside the zone take the player off the map. A fix too vague to use is skipped and the last one is kept.
+  const proof=b.presence,hard=async m=>{await run(db,"UPDATE members SET pos_east=NULL,pos_north=NULL,pos_at=0,position_status='outside' WHERE room=? AND token=? AND live_key=?",code,auth,b.liveKey);return fail(m,403)};
+  if(b.geoConsent!==true)return hard('Разрешите показ GPS во время партии.');
+  const valid=proof&&typeof proof==='object'&&[proof.distance,proof.accuracy,proof.age,proof.east,proof.north].every(Number.isFinite)&&proof.distance>=0&&proof.accuracy>0&&proof.age>=0&&Math.abs(Math.hypot(proof.east,proof.north)-proof.distance)<=Math.max(12,room.test_mode?proof.distance*0.01:0);
+  if(!valid)return hard(room.test_mode?'Позиция не подтверждена.':'Позиция не подтверждена внутри зоны.');
+  if(proof.age>30000||(!room.test_mode&&proof.accuracy>60))return snapshot(db,code,auth);
+  if(!room.test_mode){const slack=Math.min(proof.accuracy,25),zone=zoneOf(room),d=Math.hypot(proof.east,proof.north);
+   if(zone?(!inside(zone,proof.east,proof.north)&&edgeDistance(zone,proof.east,proof.north)>slack):d-slack>room.radius)return hard('Ты вне игровой зоны — вернись внутрь.');}
   // Only latest relative position, rounded to five metres. No location trail.
   const east=Math.round(proof.east/5)*5,north=Math.round(proof.north/5)*5;
   await run(db,"UPDATE members SET pos_east=?,pos_north=?,pos_at=?,position_status='live' WHERE room=? AND token=? AND live_key=? AND EXISTS(SELECT 1 FROM rooms WHERE code=? AND phase='playing' AND started+duration*60000>?)",east,north,now,code,auth,b.liveKey,code,now);return snapshot(db,code,auth);
