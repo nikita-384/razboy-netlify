@@ -6,9 +6,10 @@ import {command} from '../server/rooms.mjs';
 import {adapter} from '../server/adapter.mjs';
 const migration=name=>readFileSync(new URL('../netlify/database/migrations/'+name,import.meta.url),'utf8');
 // SQLite cannot alter CHECK constraints: widen the original one and skip constraint statements of later migrations.
-const schema=migration('20261219090000_rooms.sql').replace('CHECK(duration IN (15,30,45,60))','CHECK(duration IN (5,15,30,45,60))')
+const schema=migration('20261219090000_rooms.sql').replace('CHECK(duration IN (15,30,45,60))','CHECK(duration IN (5,15,30,45,60))').replace('CHECK(radius IN (100,150,200,300,500))','CHECK(radius BETWEEN 20 AND 2000)')
  +'\n'+migration('20261219120000_test_mode.sql').split('\n').filter(l=>!/CONSTRAINT/.test(l)).join('\n')
- +'\n'+migration('20261219150000_capture.sql')+'\n'+migration('20261219180000_catch_code.sql')+'\n'+migration('20261219210000_voice.sql');
+ +'\n'+migration('20261219150000_capture.sql')+'\n'+migration('20261219180000_catch_code.sql')+'\n'+migration('20261219210000_voice.sql')
+ +'\n'+migration('20261222090000_zones.sql').split('\n').filter(l=>!/CONSTRAINT/.test(l)).join('\n');
 // A SQLite fixture verifies the migrated game protocol and query bindings.
 // It does not substitute for a live Netlify/Postgres and concurrency test.
 function fixture(){
@@ -202,4 +203,32 @@ test('Teams: one cossack up to 9 players, two from 10 players up',async()=>{
   const c=s.players.filter(p=>p.team==='Казаки').length;
   assert.equal(c,n>=10?2:1,`${n} players`);assert.equal(s.players.filter(p=>p.team==='Разбойники').length,n-c);
  }
+});
+
+test('Zones: 1-2 km circles and outlined areas (park, embankment) with an inside-the-outline check',async()=>{
+ const {call}=fixture();
+ for(const radius of [1000,2000])assert.equal((await call('create',{body:{...create,radius}})).code.length>0,true);
+ await call('create',{body:{...create,radius:5000},status:400});
+ // A long narrow embankment strip: 600 m along, 60 m across; the meeting point (0,0) is inside it.
+ const strip=[[-300,-30],[300,-30],[300,30],[-300,30]];
+ const r=await call('create',{body:{...create,radius:undefined,zone:strip}});
+ const state=await call('state',{code:r.code,token:r.token});
+ assert.deepEqual(state.room.zone,strip);assert.equal(state.room.radius,302);
+ const post=(action,body={},token='',status=200)=>call(action,{body:{code:r.code,...body},token,status});
+ const at=(east,north,accuracy=8)=>({distance:Math.round(Math.hypot(east,north)),accuracy,age:0,east,north});
+ // inside the bounding circle but outside the strip
+ await post('join',{confirm:true,geoConsent:true,presence:at(0,150)},'',403);
+ // too close to the edge for the GPS accuracy
+ await post('join',{confirm:true,geoConsent:true,presence:at(250,25,10)},'',403);
+ // offsets that disagree with the reported distance
+ await post('join',{confirm:true,geoConsent:true,presence:{...at(250,0),distance:20}},'',403);
+ const guest=(await post('join',{confirm:true,geoConsent:true,presence:at(250,0)})).token;
+ for(const [t,p] of [[r.token,at(0,0)],[guest,at(-250,5)]])await post('ready',{ready:true,geoConsent:true,presence:p},t);
+ assert.equal((await post('start',{geoConsent:true,presence:at(10,0)},r.token)).room.phase,'playing');
+ const g=await post('position-enable',{geoConsent:true},guest);
+ await post('position',{geoConsent:true,presence:at(-280,0),liveKey:g.liveKey},guest);
+ await post('position',{geoConsent:true,presence:at(0,120),liveKey:g.liveKey},guest,403);
+ // bad outlines: self-crossing, too far, too small, meeting point outside
+ for(const zone of [[[-100,-100],[100,100],[100,-100],[-100,100]],[[-100,-100],[2500,0],[-100,100]],[[0,-5],[10,0],[0,5]],[[100,100],[200,100],[200,200],[100,200]],'x'])
+  await call('create',{body:{...create,zone},status:400});
 });

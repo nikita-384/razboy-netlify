@@ -12,10 +12,11 @@
 <link rel="preload" href="/fonts/dela-gothic-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/img/hero-park-sm.webp" as="image" type="image/webp" media="(max-width: 600px)">
 <link rel="stylesheet" href="/vendor/leaflet.css">
-<link rel="stylesheet" href="/style.css?v=otryv11">
+<link rel="stylesheet" href="/style.css?v=otryv12">
 <script defer src="/vendor/leaflet.js"></script>
 <script defer src="/vendor/qr.js"></script>
-<script defer src="/app.js?v=otryv11"></script>
+<script defer src="/app.js?v=otryv12"></script>
+<script defer src="/zones.js?v=otryv12"></script>
 </head>
 <body data-screen="home">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -113,10 +114,25 @@
           <button id="coordsBtn" class="small outline">Указать</button>
         </div>
         <label>Название комнаты<input id="roomTitle" maxlength="60" value="Городская игра" placeholder="Например: Отрыв в парке"></label>
-        <div class="radius-field">
-          <span id="radiusLabel">Радиус зоны</span>
-          <div class="chips" id="radiusChips" role="group" aria-labelledby="radiusLabel">
-            <button data-radius="100">100 м</button><button data-radius="150" class="active">150 м</button><button data-radius="200">200 м</button><button data-radius="300">300 м</button><button data-radius="500">500 м</button>
+        <div class="zone-field">
+          <span id="zoneLabel">Игровая зона</span>
+          <div class="chips seg" id="zoneTabs" role="group" aria-labelledby="zoneLabel">
+            <button type="button" data-zone="circle" class="active" aria-pressed="true">Круг</button><button type="button" data-zone="place" aria-pressed="false">Парк, набережная</button><button type="button" data-zone="draw" aria-pressed="false">Свой участок</button>
+          </div>
+          <div id="zoneCircle" class="radius-field">
+            <span id="radiusLabel">Радиус</span>
+            <div class="chips" id="radiusChips" role="group" aria-labelledby="radiusLabel">
+              <button type="button" data-radius="100">100 м</button><button type="button" data-radius="150" class="active">150 м</button><button type="button" data-radius="200">200 м</button><button type="button" data-radius="300">300 м</button><button type="button" data-radius="500">500 м</button><button type="button" data-radius="1000">1 км</button><button type="button" data-radius="2000">2 км</button>
+            </div>
+          </div>
+          <div id="zonePlace" hidden>
+            <p class="hint">Сдвинь карту к нужному району. Найдём парки, скверы и набережные в 2 км от центра карты (данные OpenStreetMap).</p>
+            <button type="button" id="placeSearch" class="outline full">Найти рядом</button>
+            <ul id="placeList" class="place-list" aria-label="Найденные участки"></ul>
+          </div>
+          <div id="zoneDraw" hidden>
+            <p class="hint">Нажимай на карту по краю участка — минимум 3 точки. Точка сбора встанет в центр.</p>
+            <div class="draw-row"><button type="button" id="drawUndo" class="small outline">Отменить точку</button><button type="button" id="drawClear" class="small ghost">Очистить</button><span id="drawCount" class="draw-count" aria-live="polite"></span></div>
           </div>
         </div>
         <label>Продолжительность<select id="duration">
