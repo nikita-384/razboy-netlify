@@ -187,19 +187,28 @@ function parsePlaces(data, c) {
     .filter(p => { const k = p.kind + '|' + (p.name || Math.round(p.dist)); if (seen.has(k)) return false; seen.add(k); return true })
     .slice(0, 15);
 }
+// Recent answers by ~150 m map cell, so searching the same area again is instant.
+const placeCache = new Map(), PLACE_CACHE = 'otryv:places:';
+const placeKey = c => `${c.lat.toFixed(3)},${c.lng.toFixed(3)}`;
+function cachedPlaces(c) {
+  const k = placeKey(c); if (placeCache.has(k)) return placeCache.get(k);
+  try { const v = sessionStorage.getItem(PLACE_CACHE + k); if (v) { const d = JSON.parse(v); placeCache.set(k, d); return d } } catch {}
+  return null;
+}
+function rememberPlaces(c, d) { const k = placeKey(c); placeCache.set(k, d); try { sessionStorage.setItem(PLACE_CACHE + k, JSON.stringify(d)) } catch {} }
+// Light query: exact tags (fast index lookups), embankments only among named roads and paths; both mirrors at once, first answer wins.
 async function fetchPlaces(c) {
-  const around = `(around:${SEARCH_M},${c.lat.toFixed(6)},${c.lng.toFixed(6)})`;
-  const q = `[out:json][timeout:25];(way["leisure"~"^(park|garden|recreation_ground)$"]${around};relation["leisure"~"^(park|garden)$"]${around};way["landuse"="recreation_ground"]${around};way["name"~"[Нн]абережн"]${around};relation["name"~"[Нн]абережн"]["type"="multipolygon"]${around};);out geom;`;
-  let last;
-  for (const url of OVERPASS) {
-    try {
-      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
-      const r = await fetch(url, {method: 'POST', body: new URLSearchParams({data: q}), signal: ctl.signal}).finally(() => clearTimeout(t));
-      if (r.ok) return await r.json();
-      last = new Error('HTTP ' + r.status);
-    } catch (e) { last = e }
-  }
-  throw last || new Error('нет ответа');
+  const hit = cachedPlaces(c); if (hit) return hit;
+  const a = `(around:${SEARCH_M},${c.lat.toFixed(5)},${c.lng.toFixed(5)})`;
+  const q = `[out:json][timeout:15];(way["leisure"="park"]${a};way["leisure"="garden"]${a};way["leisure"="recreation_ground"]${a};way["landuse"="recreation_ground"]${a};relation["leisure"="park"]${a};way["highway"]["name"~"[Нн]абережн"]${a};);out geom qt;`;
+  const ctls = OVERPASS.map(() => new AbortController()), timer = setTimeout(() => ctls.forEach(x => x.abort()), 20000);
+  try {
+    const data = await Promise.any(OVERPASS.map((url, i) => fetch(url, {method: 'POST', body: new URLSearchParams({data: q}), signal: ctls[i].signal})
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
+      .then(d => { if (!Array.isArray(d.elements) || (!d.elements.length && /error/i.test(d.remark || ''))) throw new Error(d.remark || 'пустой ответ'); ctls.forEach((x, k) => k !== i && x.abort()); return d })));
+    rememberPlaces(c, data); return data;
+  } catch (e) { throw e.errors?.[0] || e }
+  finally { clearTimeout(timer) }
 }
 function choosePlace(i) {
   const p = places[i]; if (!p) return;
@@ -215,7 +224,7 @@ function choosePlace(i) {
 async function searchPlaces() {
   if (placeBusy) return;
   if (map.getZoom() < 12) return status('Приблизь карту к нужному району — поиск идёт в радиусе 2 км от центра карты.', true);
-  placeBusy = true; $('placeSearch').disabled = true; $('placeList').replaceChildren(); status('Ищем парки и набережные рядом…');
+  placeBusy = true; $('placeSearch').disabled = true; $('placeSearch').textContent = 'Ищем…'; $('placeList').replaceChildren(); status(cachedPlaces({lat: map.getCenter().lat, lng: map.getCenter().lng}) ? '' : 'Ищем парки и набережные рядом… обычно 5–15 секунд.');
   placeLayer?.remove(); placeLayer = null; places = [];
   const c = map.getCenter();
   try {
@@ -232,7 +241,7 @@ async function searchPlaces() {
     });
     status(`Нашли: ${places.length}. Выбери участок в списке или на карте.`);
   } catch (e) { status('Поиск по карте сейчас недоступен. Попробуй позже или обведи участок вручную.', true) }
-  finally { placeBusy = false; $('placeSearch').disabled = false }
+  finally { placeBusy = false; $('placeSearch').disabled = false; $('placeSearch').textContent = 'Найти рядом' }
 }
 
 // On phones the map sits above the form: bring it into view when the organiser has to work on it.
