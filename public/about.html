@@ -72,14 +72,13 @@ header{position:sticky;top:0;z-index:20;background:#0e1512d9;backdrop-filter:blu
  .photo{max-width:440px;margin-inline:auto;width:100%;transform:none}
 }
 
-/* gallery */
-.gallery{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:40px}
-.gallery figure{position:relative;border-radius:22px;overflow:hidden;border:1px solid #ffffff14;background:var(--panel);grid-column:span 2;aspect-ratio:3/2}
-.gallery figure.w{grid-column:span 3;aspect-ratio:2/1}
-.gallery img{width:100%;height:100%;object-fit:cover;transition:transform .5s}
-.gallery figure:hover img{transform:scale(1.04)}
-@media(max-width:860px){.gallery{grid-template-columns:1fr 1fr}.gallery figure,.gallery figure.w{grid-column:span 2;aspect-ratio:2/1}.gallery figure.h{grid-column:span 1;aspect-ratio:4/5}}
-@media (prefers-reduced-motion:reduce){.gallery img{transition:none}}
+/* section header with a picture */
+.sec-top{display:grid;grid-template-columns:1fr minmax(0,520px);gap:48px;align-items:center}
+.sec-img{border-radius:24px;overflow:hidden;border:1px solid #ffffff14;box-shadow:0 30px 70px #0009;aspect-ratio:16/9;background:var(--panel)}
+.sec-img img{width:100%;height:100%;object-fit:cover}
+.sec-img.tall{aspect-ratio:auto;max-width:300px;justify-self:center}
+.sec-img.tall img{height:auto}
+@media(max-width:860px){.sec-top{grid-template-columns:1fr;gap:26px}.sec-img.tall{max-width:260px;justify-self:start}}
 
 /* steps */
 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:44px;counter-reset:s}
@@ -98,7 +97,7 @@ header{position:sticky;top:0;z-index:20;background:#0e1512d9;backdrop-filter:blu
 .team-head{display:flex;align-items:center;gap:16px;margin-bottom:16px}
 .team-head img{width:72px;height:72px;border-radius:50%}
 .team.c .team-head img{box-shadow:0 0 0 4px var(--cossack)}.team.r .team-head img{box-shadow:0 0 0 4px var(--robber)}
-.team h3{font-size:clamp(22px,6.4vw,30px);line-height:1}
+.team h3{font-size:clamp(20px,5.8vw,30px);line-height:1}
 .team.c h3{color:var(--cossack)}.team.r h3{color:var(--robber)}
 .team p{color:#d0d9cf}
 .team .win{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);font-size:15px;color:var(--muted)}
@@ -175,7 +174,7 @@ details p{color:var(--muted);padding:0 0 22px;font-size:16px}
 /* final */
 .final{text-align:center;overflow:hidden}
 .final::before{content:"";position:absolute;left:50%;top:50%;width:1100px;height:700px;transform:translate(-50%,-50%);background:radial-gradient(ellipse,#b9ef6224,#0000 62%);pointer-events:none}
-.final img{width:min(300px,62%);margin:0 auto 28px}
+.final .final-img{width:min(760px,100%);margin:0 auto 34px;border-radius:26px;border:1px solid #ffffff14;box-shadow:0 30px 80px #000a}
 .final h2{font-size:clamp(34px,6.4vw,70px)}
 .final .cta{justify-content:center}
 footer{border-top:1px solid var(--line);padding:30px 0 40px;color:var(--muted);font-size:14px}
@@ -219,26 +218,13 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   </div>
 </section>
 
-<section id="vibe" style="padding-top:0">
-  <div class="wrap">
-    <div class="eyebrow">Атмосфера</div>
-    <h2 class="sport"><span class="skew">Город — игровое поле</span></h2>
-    <p class="lead">Зимой и летом, днём и вечером: собираетесь компанией, делитесь на команды — и начинается погоня.</p>
-    <div class="gallery">
-      <figure class="w"><img src="/img/promo-city-crew.webp" alt="Компания на холме над вечерним городом, надпись «ОТРЫВ — городские догонялки в реальном мире»" width="764" height="383" loading="lazy"></figure>
-      <figure class="w"><img src="/img/promo-chase.webp" alt="Зимняя погоня в парке: разбойники убегают, казаки догоняют" width="760" height="383" loading="lazy"></figure>
-      <figure class="h"><img src="/img/promo-hands.webp" alt="Команда складывает руки вместе перед стартом" width="513" height="321" loading="lazy"></figure>
-      <figure class="h"><img style="object-position:85% 50%" src="/img/promo-team.webp" alt="Силуэт на фоне огней города и надпись «Собери команду»" width="434" height="321" loading="lazy"></figure>
-      <figure><img src="/img/promo-own-city.webp" alt="Вечерний город сверху и надпись «Играй в своём городе»" width="496" height="298" loading="lazy"></figure>
-    </div>
-  </div>
-</section>
-
 <section id="how">
   <div class="wrap">
+    <div class="sec-top"><div>
     <div class="eyebrow">Как играть</div>
     <h2 class="sport"><span class="skew">От QR-кода до погони</span></h2>
     <p class="lead">Нужны только телефоны и компания. Никаких регистраций и установок.</p>
+    </div><figure class="sec-img"><img src="/img/promo-team.webp" alt="Силуэт на фоне огней города и надпись «Собери команду»" width="434" height="321"></figure></div>
     <div class="steps">
       <div class="step"><h3>Выбери место</h3><p>Организатор находит рядом парк или набережную, задаёт время раунда и получает QR-код комнаты.</p></div>
       <div class="step"><h3>Собери команду</h3><p>Друзья приходят к точке сбора, сканируют QR камерой телефона и отмечают, что они на месте.</p></div>
@@ -250,9 +236,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section id="teams">
   <div class="wrap">
+    <div class="sec-top"><div>
     <div class="eyebrow">Команды</div>
     <h2 class="sport"><span class="skew">Кто ты сегодня?</span></h2>
     <p class="lead">С каждой поимкой казаков становится больше — к концу раунда последним разбойникам приходится несладко.</p>
+    </div><figure class="sec-img"><img src="/img/promo-chase.webp" alt="Зимняя погоня в парке: разбойники убегают, казаки догоняют" width="760" height="383"></figure></div>
     <div class="teams">
       <article class="team c">
         <div class="team-head"><img src="/img/cossack.png" alt="" width="72" height="72"><h3 class="sport">Казаки</h3></div>
@@ -275,9 +263,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section id="features">
   <div class="wrap">
+    <div class="sec-top"><div>
     <div class="eyebrow">Фишки</div>
     <h2 class="sport"><span class="skew">Не просто беготня</span></h2>
     <p class="lead">Классическая дворовая игра, которой добавили карту, связь и честный способ ловить.</p>
+    </div><figure class="sec-img tall"><img src="/img/promo-phone.webp" alt="Телефон с картой игры в руке на вечерней улице" width="290" height="321"></figure></div>
 
     <div class="mapcard">
       <div class="mapviz" aria-hidden="true">
@@ -339,9 +329,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section id="safety" class="safety">
   <div class="wrap">
+    <div class="sec-top"><div>
     <div class="eyebrow">Безопасность</div>
     <h2 class="sport"><span class="skew">Играем с головой</span></h2>
     <p class="lead">Игра — для открытых общественных мест и взрослых игроков. Мы заложили это в саму механику.</p>
+    </div><figure class="sec-img"><img src="/img/promo-own-city.webp" alt="Вечерний город сверху и надпись «Играй в своём городе»" width="496" height="298"></figure></div>
     <div class="safe-grid">
       <div class="safe"><div class="n">01</div><div><h3>Только парки и набережные</h3><p>Место для игры выбирается из найденных сервером парков, скверов и набережных. Устроить погоню у чьего-то дома не получится.</p></div></div>
       <div class="safe"><div class="n">02</div><div><h3>GPS — только с согласия</h3><p>Геолокация включается после разрешения и только на время раунда. Остановить передачу можно в любой момент.</p></div></div>
@@ -351,10 +343,12 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   </div>
 </section>
 
-<section>
+<section id="kit">
   <div class="wrap">
+    <div class="sec-top"><div>
     <div class="eyebrow">Что взять</div>
     <h2 class="sport"><span class="skew">Собраться за 5 минут</span></h2>
+    </div><figure class="sec-img"><img src="/img/promo-hands.webp" alt="Команда складывает руки вместе перед стартом" width="513" height="321"></figure></div>
     <div class="kit">
       <div><b>Телефон</b>С интернетом и включённой геолокацией</div>
       <div><b>Браузер</b>Chrome, Safari или Яндекс Браузер</div>
@@ -366,8 +360,10 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section id="faq">
   <div class="wrap">
+    <div class="sec-top"><div>
     <div class="eyebrow">Вопросы</div>
     <h2 class="sport"><span class="skew">Частые вопросы</span></h2>
+    </div><figure class="sec-img"><img src="/img/promo-howto.webp" alt="Схема «Как играть?»: создай комнату, собери игроков, выбери точку старта, начни игру" width="516" height="298"></figure></div>
     <div class="faq">
       <details><summary>Нужно ли скачивать приложение?</summary><p>Нет. ОТРЫВ работает в браузере телефона: организатор создаёт комнату на сайте, остальные заходят по QR-коду или ссылке.</p></details>
       <details><summary>Сколько нужно игроков?</summary><p>От 2 до 20 в одной комнате. Вдвоём можно попробовать, но по-настоящему весело с 5–6 человек и больше.</p></details>
@@ -380,7 +376,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section class="final">
   <div class="wrap">
-    <img src="/logo.webp" alt="Логотип ОТРЫВ" width="640" height="451">
+    <img class="final-img" src="/img/promo-city-crew.webp" alt="Компания на холме над вечерним городом, надпись «ОТРЫВ — городские догонялки в реальном мире»" width="764" height="383">
     <h2 class="sport"><span class="skew">Твой город.<br><span class="hl">Твоя игра.</span></span></h2>
     <p class="lead" style="margin:0 auto">Собери друзей, выбери парк и устрой отрыв.</p>
     <div class="cta"><a class="btn primary" href="/">Создать игру</a></div>
