@@ -12,11 +12,11 @@
 <link rel="preload" href="/fonts/dela-gothic-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/img/hero-park-sm.webp" as="image" type="image/webp" media="(max-width: 600px)">
 <link rel="stylesheet" href="/vendor/leaflet.css">
-<link rel="stylesheet" href="/style.css?v=otryv17">
+<link rel="stylesheet" href="/style.css?v=otryv18">
 <script defer src="/vendor/leaflet.js"></script>
 <script defer src="/vendor/qr.js"></script>
-<script defer src="/app.js?v=otryv17"></script>
-<script type="module" src="/zones.js?v=otryv17"></script>
+<script defer src="/app.js?v=otryv18"></script>
+<script type="module" src="/zones.js?v=otryv18"></script>
 </head>
 <body data-screen="home">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -34,13 +34,13 @@
 
 <header class="topbar">
   <button type="button" id="backBtn" class="icon-btn" aria-label="На главную"><svg><use href="#i-back"/></svg></button>
-  <a class="brand" href="/play" aria-label="ОТРЫВ — на главную"><img class="brand-mark" src="/logo-mark.png" alt="" width="58" height="32"><strong>ОТРЫВ</strong></a>
+  <a class="brand" href="/" aria-label="ОТРЫВ — на главную"><img class="brand-mark" src="/logo-mark.png" alt="" width="58" height="32"><strong>ОТРЫВ</strong></a>
   <span id="headerStatus" class="header-status">Городская игра</span>
   <div class="top-actions"><a class="small ghost about-link" href="/">Об игре</a><button type="button" class="small ghost" id="rulesBtn">Правила</button></div>
 </header>
 
 <main>
-  <section id="welcome" class="hero">
+  <section id="welcome" class="hero" hidden>
     <picture class="hero-bg" aria-hidden="true">
       <source media="(max-width: 600px)" srcset="/img/hero-park-sm.webp">
       <img src="/img/hero-park.webp" alt="" width="900" height="1599" fetchpriority="high">
