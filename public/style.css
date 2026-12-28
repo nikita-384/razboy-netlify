@@ -393,3 +393,11 @@ body[data-screen=result] .panel-top{display:none}
 .admin-box summary{cursor:pointer;color:var(--muted);font-size:13px;min-height:44px;display:flex;align-items:center}
 .admin-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .admin-row input{flex:1;min-width:160px}
+
+/* link to the about page */
+.top-actions{display:flex;gap:8px;align-items:center}
+.about-link{display:inline-flex;align-items:center;text-decoration:none;font-weight:600;white-space:nowrap}
+@media(max-width:359px){.about-link{display:none}}
+body:not([data-screen=home]) .about-link{display:none}
+.hero-more{display:inline-flex;gap:8px;align-items:center;margin-top:16px;color:var(--green);font-weight:700;font-size:15px;text-decoration:none;border-bottom:1px solid #b9ef6266;padding-bottom:2px}
+.hero-more:hover{color:var(--green-2);border-color:var(--green-2)}
