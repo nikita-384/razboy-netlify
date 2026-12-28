@@ -114,6 +114,7 @@ async function file(req, res, pathname) {
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return send(res, 400, {...SECURITY}, ''); }
   if (rel === '/') rel = '/index.html';
+  else if (rel === '/play') rel = '/play.html';
   const full = path.resolve(PUBLIC, '.' + rel);
   if (!full.startsWith(PUBLIC + path.sep)) return send(res, 404, {...SECURITY}, '');
   try {
@@ -121,7 +122,7 @@ async function file(req, res, pathname) {
     const body = await readFile(full);
     const long = rel.startsWith('/fonts/') || rel.startsWith('/vendor/');
     send(res, 200, {...SECURITY, 'Content-Type': TYPES[path.extname(full)] || 'application/octet-stream',
-      'Cache-Control': rel === '/index.html' ? 'no-store' : long ? 'public, max-age=604800' : 'public, max-age=0, must-revalidate'}, req.method === 'HEAD' ? '' : body);
+      'Cache-Control': rel === '/index.html' || rel === '/play.html' ? 'no-store' : long ? 'public, max-age=604800' : 'public, max-age=0, must-revalidate'}, req.method === 'HEAD' ? '' : body);
   } catch { send(res, 404, {...SECURITY, 'Content-Type':'text/plain; charset=utf-8'}, 'Not found'); }
 }
 
