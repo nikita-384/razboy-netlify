@@ -81,7 +81,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 36px;color:var(--muted);f
 footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between}
 @media(max-width:560px){.game{grid-template-columns:1fr;padding:18px}.date{grid-row:auto;width:auto;flex-direction:row;gap:10px;justify-content:flex-start;padding:10px 14px}.date .m,.date .t{margin:0}.date .d{font-size:26px}.actions{grid-column:1}.actions .btn{flex:1}.actions .btn.primary{flex-basis:100%}.nav .btn .long{display:none}}
 </style>
-<script src="/games.js?v=g1" defer></script>
+<script src="/games.js?v=g2" defer></script>
 </head>
 <body>
 <header>
@@ -111,6 +111,13 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
         <div class="row" style="grid-column:1/-1"><button class="btn primary" type="submit">Создать и анонсировать</button><button class="btn ghost small" type="button" id="orgLogout">Выйти из режима организатора</button></div>
         <p class="err" id="createError" style="grid-column:1/-1"></p>
       </form>
+    </section>
+    <section class="org-panel" id="botPanel" hidden>
+      <h3>Бот Telegram</h3>
+      <p class="meta" id="botStatus"></p>
+      <form id="botForm" class="row"><input id="botToken" type="password" autocomplete="off" spellcheck="false" placeholder="Токен из @BotFather: 1234567890:AAH…" style="flex:1;min-width:240px"><button class="btn primary small" type="submit">Подключить</button></form>
+      <p class="meta" style="margin-top:10px;font-size:14px">В @BotFather открой бота → API Token → скопируй и вставь сюда. Токен хранится только на сервере и больше нигде не показывается. Чтобы бот публиковал анонсы, сделай его администратором канала.</p>
+      <p class="err" id="botError"></p>
     </section>
     <form id="orgLogin" hidden class="row"><input id="orgKey" type="password" autocomplete="off" placeholder="Ключ администратора" style="max-width:300px"><button class="btn ghost small" type="submit">Войти</button><span class="err" id="orgLoginError"></span></form>
     <button class="org-link" id="orgOpen" type="button">Я организатор</button>

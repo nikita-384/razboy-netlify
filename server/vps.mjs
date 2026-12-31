@@ -11,20 +11,20 @@ import pg from 'pg';
 import {command} from './rooms.mjs';
 import {adapter} from './adapter.mjs';
 import {cleanup} from './cleanup.mjs';
-import {eventsCommand} from './events.mjs';
+import {eventsCommand, setBotControl, TOKEN} from './events.mjs';
 import {createBot} from './bot.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PUBLIC = path.join(ROOT, 'public');
 const MIGRATIONS = path.join(ROOT, 'netlify', 'database', 'migrations');
-const ACTIONS = new Set(['places','admin','health','state','create','join','ready','remove-absent','start','position-enable','position-stop','position','catch','voice','leave','events','event-create','event-update','event-people']);
-const EVENTS = new Set(['events','event-create','event-update','event-people']);
+const ACTIONS = new Set(['places','admin','health','state','create','join','ready','remove-absent','start','position-enable','position-stop','position','catch','voice','leave','events','event-create','event-update','event-people','bot-token']);
+const EVENTS = new Set(['events','event-create','event-update','event-people','bot-token']);
 const NO_DB = new Set(['places', 'admin']);
 const MAX_BODY = 8192, MAX_VOICE_BODY = 420000;
 const CLEANUP_EVERY = 5 * 60 * 1000;
 
 // Per-IP request limits (fixed windows). Generous enough for a whole game behind one mobile operator IP.
-const LIMITS = {'event-create': [20, 10 * 60000], 'event-update': [60, 10 * 60000], 'event-people': [60, 10 * 60000], places: [30, 10 * 60000], admin: [10, 10 * 60000], create: [10, 10 * 60000], join: [60, 10 * 60000], voice: [120, 60000], catch: [60, 60000], '*': [3000, 60000]};
+const LIMITS = {'event-create': [20, 10 * 60000], 'event-update': [60, 10 * 60000], 'event-people': [60, 10 * 60000], 'bot-token': [10, 10 * 60000], places: [30, 10 * 60000], admin: [10, 10 * 60000], create: [10, 10 * 60000], join: [60, 10 * 60000], voice: [120, 60000], catch: [60, 60000], '*': [3000, 60000]};
 const hits = new Map();
 function clientIp(req) {
   // Caddy is the only client of this port and sets X-Forwarded-For to the real address (last entry).
@@ -164,12 +164,26 @@ if (process.argv.includes('--migrate-only')) {
   server.keepAliveTimeout = 5000; server.maxRequestsPerSocket = 1000; server.maxHeadersCount = 60;
   server.listen(port, host, () => console.log(`OTRYV: listening on http://${host}:${port}`));
   const timer = setInterval(runCleanup, CLEANUP_EVERY);
-  // The sign-up bot runs only when its token is configured.
+  // The sign-up bot runs once a token is set: on the /games organiser panel (stored in the database)
+  // or as TELEGRAM_BOT_TOKEN in /etc/otryv.env.
   let bot = null;
-  if (process.env.TELEGRAM_BOT_TOKEN) {
-    bot = createBot({token: process.env.TELEGRAM_BOT_TOKEN, withDb});
+  const startBot = token => {
+    bot?.stop();
+    bot = createBot({token, withDb});
     bot.start().catch(e => console.error('OTRYV bot: could not start', e.message));
-  }
+  };
+  setBotControl({
+    async check(token) {
+      const res = await fetch(`https://api.telegram.org/bot${token}/getMe`, {signal: AbortSignal.timeout(10000)});
+      const data = await res.json();
+      if (!data.ok) throw new Error('rejected');
+      return data.result.username;
+    },
+    start: startBot,
+  });
+  const saved = await withDb(db => db.prepare('SELECT value FROM settings WHERE name=?').bind('telegram_bot_token').first()).catch(() => null);
+  const token = saved && TOKEN.test(saved.value) ? saved.value : process.env.TELEGRAM_BOT_TOKEN;
+  if (token) startBot(token);
   const stop = () => { clearInterval(timer); bot?.stop(); server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(0), 5000).unref(); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

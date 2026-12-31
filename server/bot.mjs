@@ -20,7 +20,7 @@ export function card(e, taken) {
 
 export function createBot({token, withDb, fetchImpl = fetch, log = console}) {
   const channel = process.env.TELEGRAM_CHANNEL || '@otryvgame';
-  let username = null, offset = 0, stopped = false;
+  let username = null, offset = 0, stopped = false, timer = null;
 
   async function tg(method, body) {
     const res = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(method === 'getUpdates' ? 40000 : 15000)});
@@ -166,11 +166,11 @@ export function createBot({token, withDb, fetchImpl = fetch, log = console}) {
       await tg('setMyCommands', {commands: [{command: 'games', description: 'Ближайшие игры'}, {command: 'my', description: 'Мои записи'}]}).catch(() => {});
       log.log('OTRYV bot: running as @' + username);
       void poll();
-      const timer = setInterval(() => tick().catch(e => log.error('OTRYV bot: reminders failed', e.message)), 60000); timer.unref();
+      timer = setInterval(() => tick().catch(e => log.error('OTRYV bot: reminders failed', e.message)), 60000); timer.unref();
       void tick().catch(() => {});
       return username;
     },
-    stop() { stopped = true; },
+    stop() { stopped = true; clearInterval(timer); },
     // for tests
     onMessage, onCallback, tick,
   };

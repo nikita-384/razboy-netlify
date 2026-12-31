@@ -16,7 +16,10 @@ export const ID = /^[a-f0-9]{12}$/;
 export const LISTED_AFTER_START = 3 * 3600000;
 
 // The bot learns its own @username from Telegram when it starts; until then the site shows no sign-up button.
-let botUsername = null;
+let botUsername = null, botControl = null;
+// The server registers how to check a token with Telegram and (re)start the bot with it.
+export function setBotControl(c) { botControl = c; }
+export const TOKEN = /^[0-9]{5,15}:[A-Za-z0-9_-]{30,50}$/;
 export function setBotUsername(name) { botUsername = /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(name || '') ? name : null; }
 export const botInfo = () => {
   const ch = process.env.TELEGRAM_CHANNEL || '@otryvgame';
@@ -61,6 +64,16 @@ export async function eventsCommand(req, db) {
   if (!b || typeof b !== 'object') return fail('Неверный запрос.');
   if (!isAdmin(b.key)) return fail('Создавать и менять игры может только организатор.', 403);
 
+  if (action === 'bot-token') {
+    const token = String(b.token || '').trim();
+    if (!TOKEN.test(token)) return fail('Это не похоже на токен бота. Скопируйте его целиком в @BotFather: бот → API Token.');
+    if (!botControl) return fail('Бот на этом сервере недоступен.', 503);
+    let name;
+    try { name = await botControl.check(token); } catch { return fail('Telegram не принял этот токен. Проверьте, что скопировали его целиком, или выпустите новый в @BotFather.'); }
+    await run(db, 'INSERT INTO settings(name,value,updated) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated=excluded.updated', 'telegram_bot_token', token, now);
+    setBotUsername(name); botControl.start(token);
+    return json({bot: name});
+  }
   if (action === 'event-create') {
     const title = clean(b.title, 60) || 'Казаки-разбойники', place = clean(b.place, 80), address = clean(b.address, 120), note = clean(b.note, 300);
     const starts = Number(b.starts), duration = Number(b.duration), capacity = Number(b.capacity);

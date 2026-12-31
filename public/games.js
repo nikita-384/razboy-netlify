@@ -67,6 +67,7 @@ function orgTools(ev) {
 
 async function load() {
   try { info = await api('events'); } catch (e) { $('list').replaceChildren(el('div', {class: 'empty', text: e.message})); return; }
+  $('botStatus').textContent = info.bot ? `✅ Подключён: @${info.bot}. Чтобы сменить бота, вставь новый токен.` : 'Бот ещё не подключён — без него записаться нельзя.';
   if (info.channel) { $('channelNote').hidden = false; $('channelLink').href = 'https://t.me/' + info.channel; $('channelLink').textContent = '@' + info.channel; }
   const events = info.events.filter(e => !e.canceled);
   if (!events.length) {
@@ -80,7 +81,7 @@ async function load() {
 }
 
 function setOrg(on) {
-  $('org').hidden = !on; $('orgOpen').hidden = on; $('orgLogin').hidden = true;
+  $('org').hidden = !on; $('botPanel').hidden = !on; $('orgOpen').hidden = on; $('orgLogin').hidden = true;
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -95,6 +96,13 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) { $('orgLoginError').textContent = err.message; }
   };
   $('orgLogout').onclick = () => { key = ''; store.remove(ADMIN_KEY); setOrg(false); load(); };
+  $('botForm').onsubmit = async e => {
+    e.preventDefault(); $('botError').textContent = '';
+    const token = $('botToken').value.trim(); if (!token) return;
+    const btn = e.submitter; if (btn) btn.disabled = true;
+    try { const r = await api('bot-token', {token}); $('botToken').value = ''; await new Promise(r => setTimeout(r, 1500)); await load(); $('botError').replaceChildren(el('span', {class: 'ok', text: `Готово: бот @${r.bot} работает.`})); }
+    catch (err) { $('botError').textContent = err.message; } finally { if (btn) btn.disabled = false; }
+  };
   const f = $('createForm');
   const soon = new Date(Date.now() + 2 * 86400000); soon.setHours(16, 0, 0, 0);
   f.starts.value = new Date(soon - soon.getTimezoneOffset() * 60000).toISOString().slice(0, 16);

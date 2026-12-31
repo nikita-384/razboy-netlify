@@ -2,11 +2,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {eventsCommand} from '../server/events.mjs';
+import {eventsCommand, setBotControl} from '../server/events.mjs';
 import {createBot} from '../server/bot.mjs';
 import {adapter} from '../server/adapter.mjs';
 const ADMIN = 'test-admin-key-0123456789'; process.env.OTRYV_ADMIN_KEY = ADMIN;
-const schema = readFileSync(new URL('../netlify/database/migrations/20261231090000_events.sql', import.meta.url), 'utf8');
+const mig = n => readFileSync(new URL('../netlify/database/migrations/' + n, import.meta.url), 'utf8');
+const schema = mig('20261231090000_events.sql') + mig('20261231120000_settings.sql');
 
 function fixture() {
   const db = new DatabaseSync(':memory:'); db.exec(schema);
@@ -108,4 +109,22 @@ test('bot ignores groups and unknown games', async () => {
   assert.equal(sent.length, 0);
   await bot.onMessage(msg(1, '/start ev_000000000000'));
   assert.match(sent.at(-1).text, /не найдена/);
+});
+
+test('organiser connects the bot from the site; the token is checked and never shown', async () => {
+  const {call, db} = fixture();
+  const started = [];
+  setBotControl({async check(t) { if (!t.startsWith('123456')) throw new Error('no'); return 'otryv_real_bot'; }, start: t => started.push(t)});
+  const good = '1234567890:' + 'A'.repeat(35);
+  await call('bot-token', {key: 'wrong', token: good}, 403);
+  await call('bot-token', {key: ADMIN, token: 'hello'}, 400);
+  await call('bot-token', {key: ADMIN, token: '9999999999:' + 'B'.repeat(35)}, 400);
+  assert.equal(started.length, 0);
+  assert.deepEqual(await call('bot-token', {key: ADMIN, token: good}), {bot: 'otryv_real_bot'});
+  assert.deepEqual(started, [good]);
+  assert.equal(db.prepare('SELECT value FROM settings').get().value, good);
+  const list = await call('events');
+  assert.equal(list.bot, 'otryv_real_bot'); assert.ok(!JSON.stringify(list).includes(good));
+  await call('bot-token', {key: ADMIN, token: good}); // replacing works
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM settings').get().n, 1);
 });
