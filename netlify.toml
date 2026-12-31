@@ -18,6 +18,10 @@
     X-Frame-Options = "DENY"
     Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 [[redirects]]
+  from = "/games"
+  to = "/games.html"
+  status = 200
+[[redirects]]
   from = "/play"
   to = "/play.html"
   status = 200

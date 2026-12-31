@@ -11,17 +11,20 @@ import pg from 'pg';
 import {command} from './rooms.mjs';
 import {adapter} from './adapter.mjs';
 import {cleanup} from './cleanup.mjs';
+import {eventsCommand} from './events.mjs';
+import {createBot} from './bot.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PUBLIC = path.join(ROOT, 'public');
 const MIGRATIONS = path.join(ROOT, 'netlify', 'database', 'migrations');
-const ACTIONS = new Set(['places','admin','health','state','create','join','ready','remove-absent','start','position-enable','position-stop','position','catch','voice','leave']);
+const ACTIONS = new Set(['places','admin','health','state','create','join','ready','remove-absent','start','position-enable','position-stop','position','catch','voice','leave','events','event-create','event-update','event-people']);
+const EVENTS = new Set(['events','event-create','event-update','event-people']);
 const NO_DB = new Set(['places', 'admin']);
 const MAX_BODY = 8192, MAX_VOICE_BODY = 420000;
 const CLEANUP_EVERY = 5 * 60 * 1000;
 
 // Per-IP request limits (fixed windows). Generous enough for a whole game behind one mobile operator IP.
-const LIMITS = {places: [30, 10 * 60000], admin: [10, 10 * 60000], create: [10, 10 * 60000], join: [60, 10 * 60000], voice: [120, 60000], catch: [60, 60000], '*': [3000, 60000]};
+const LIMITS = {'event-create': [20, 10 * 60000], 'event-update': [60, 10 * 60000], 'event-people': [60, 10 * 60000], places: [30, 10 * 60000], admin: [10, 10 * 60000], create: [10, 10 * 60000], join: [60, 10 * 60000], voice: [120, 60000], catch: [60, 60000], '*': [3000, 60000]};
 const hits = new Map();
 function clientIp(req) {
   // Caddy is the only client of this port and sets X-Forwarded-For to the real address (last entry).
@@ -99,7 +102,7 @@ async function api(req, res, action) {
     client = await pool.connect();
     await client.query('BEGIN');
     await client.query("SET LOCAL statement_timeout = '8000ms'");
-    const result = await command(request, adapter(client));
+    const result = await (EVENTS.has(action) ? eventsCommand : command)(request, adapter(client));
     await client.query('COMMIT');
     send(res, result.status, Object.fromEntries(result.headers), Buffer.from(await result.arrayBuffer()));
   } catch (e) {
@@ -115,6 +118,7 @@ async function file(req, res, pathname) {
   try { rel = decodeURIComponent(pathname); } catch { return send(res, 400, {...SECURITY}, ''); }
   if (rel === '/') rel = '/index.html';
   else if (rel === '/play') rel = '/play.html';
+  else if (rel === '/games') rel = '/games.html';
   const full = path.resolve(PUBLIC, '.' + rel);
   if (!full.startsWith(PUBLIC + path.sep)) return send(res, 404, {...SECURITY}, '');
   try {
@@ -122,7 +126,7 @@ async function file(req, res, pathname) {
     const body = await readFile(full);
     const long = rel.startsWith('/fonts/') || rel.startsWith('/vendor/');
     send(res, 200, {...SECURITY, 'Content-Type': TYPES[path.extname(full)] || 'application/octet-stream',
-      'Cache-Control': rel === '/index.html' || rel === '/play.html' ? 'no-store' : long ? 'public, max-age=604800' : 'public, max-age=0, must-revalidate'}, req.method === 'HEAD' ? '' : body);
+      'Cache-Control': rel === '/index.html' || rel === '/play.html' || rel === '/games.html' ? 'no-store' : long ? 'public, max-age=604800' : 'public, max-age=0, must-revalidate'}, req.method === 'HEAD' ? '' : body);
   } catch { send(res, 404, {...SECURITY, 'Content-Type':'text/plain; charset=utf-8'}, 'Not found'); }
 }
 
@@ -135,6 +139,15 @@ const server = http.createServer({connectionsCheckingInterval: 2000, headersTime
   if (pathname.startsWith('/api/')) return send(res, 404, {'Content-Type':'application/json; charset=utf-8',...SECURITY}, JSON.stringify({error:'Действие не найдено.'}));
   void file(req, res, pathname);
 });
+
+// One transaction for the bot's reads and writes.
+async function withDb(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN'); await client.query("SET LOCAL statement_timeout = '8000ms'");
+    const out = await fn(adapter(client)); await client.query('COMMIT'); return out;
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+}
 
 async function runCleanup() {
   const client = await pool.connect().catch(() => null);
@@ -151,6 +164,12 @@ if (process.argv.includes('--migrate-only')) {
   server.keepAliveTimeout = 5000; server.maxRequestsPerSocket = 1000; server.maxHeadersCount = 60;
   server.listen(port, host, () => console.log(`OTRYV: listening on http://${host}:${port}`));
   const timer = setInterval(runCleanup, CLEANUP_EVERY);
-  const stop = () => { clearInterval(timer); server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(0), 5000).unref(); };
+  // The sign-up bot runs only when its token is configured.
+  let bot = null;
+  if (process.env.TELEGRAM_BOT_TOKEN) {
+    bot = createBot({token: process.env.TELEGRAM_BOT_TOKEN, withDb});
+    bot.start().catch(e => console.error('OTRYV bot: could not start', e.message));
+  }
+  const stop = () => { clearInterval(timer); bot?.stop(); server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(0), 5000).unref(); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

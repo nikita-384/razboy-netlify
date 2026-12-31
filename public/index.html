@@ -57,6 +57,8 @@ header{position:sticky;top:0;z-index:20;background:#0e1512d9;backdrop-filter:blu
 .hl{color:var(--green)}
 .hero .lead{font-size:clamp(18px,2.1vw,21px);color:#d5ddd3}
 .cta{display:flex;flex-wrap:wrap;gap:14px;margin-top:32px}
+.signup-link{display:inline-block;margin-top:18px;color:var(--green);font-weight:700;text-decoration:none;border-bottom:1px solid #b9ef6266}
+.signup-link:hover{border-color:var(--green)}
 .facts{display:flex;flex-wrap:wrap;gap:14px 28px;margin-top:40px;padding-top:28px;border-top:1px solid var(--line)}
 .facts div{font-size:15px;color:var(--muted)}
 .facts b{display:block;font-family:var(--sport);font-weight:400;font-style:italic;font-size:clamp(24px,6vw,30px);color:var(--text);line-height:1.1}
@@ -180,7 +182,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   <div class="wrap nav">
     <a class="brand" href="#top" aria-label="ОТРЫВ — наверх"><img src="/logo-mark.png" alt="" width="44" height="25"><b>ОТРЫВ</b></a>
     <nav class="links" aria-label="Разделы">
-      <a href="#how">Как играть</a><a href="#teams">Команды</a><a href="#features">Фишки</a><a href="#safety">Безопасность</a><a href="#faq">Вопросы</a>
+      <a href="#how">Как играть</a><a href="#teams">Команды</a><a href="#features">Фишки</a><a href="#safety">Безопасность</a><a href="#faq">Вопросы</a><a href="/games">Записаться</a>
     </nav>
     <a class="btn primary" href="/play">Играть</a>
   </div>
@@ -197,6 +199,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
         <a class="btn primary" href="/play#create">Создать игру</a>
         <a class="btn ghost" href="/play#join">Войти по коду</a>
       </div>
+      <a class="signup-link" href="/games">Нет компании? Запишись на открытую игру →</a>
       <div class="facts">
         <div><b>2–20</b>игроков в комнате</div>
         <div><b>15–60</b>минут раунд</div>
@@ -360,7 +363,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
     <img src="/logo.webp" alt="Логотип ОТРЫВ" width="640" height="451">
     <h2 class="sport"><span class="skew">Твой город.<br><span class="hl">Твоя игра.</span></span></h2>
     <p class="lead" style="margin:0 auto">Собери друзей, выбери парк и устрой отрыв.</p>
-    <div class="cta"><a class="btn primary" href="/play#create">Создать игру</a></div>
+    <div class="cta"><a class="btn primary" href="/play#create">Создать игру</a><a class="btn ghost" href="/games">Записаться на игру</a></div>
   </div>
 </section>
 </main>
