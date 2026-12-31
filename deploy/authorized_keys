@@ -1,0 +1,2 @@
+# Public SSH keys allowed to log in as root (public halves only; never put a private key here).
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDL2g4wcA3KEtQbIYg4hkvtkKM156m0OR/YIBEwRI+Jg otryv-owner-pc
